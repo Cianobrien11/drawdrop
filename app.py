@@ -1,20 +1,71 @@
 import os, random, secrets, sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash, g, abort
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-change-me")
-DB = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "drawdrop.db"))
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+PG = DATABASE_URL.startswith(("postgres://", "postgresql://"))
+DB_PATH = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "drawdrop.db"))
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@drawdrop.test")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
 GRADS = [("#FF2E88","#7B2FF7"),("#FFB800","#FF4D00"),("#00C2FF","#6A1BFF"),("#00E5A0","#0077FF"),
          ("#FF5F6D","#FFC371"),("#B620E0","#FF2E88"),("#FFD60A","#FF2E88"),("#3A86FF","#00E0FF")]
 
+if PG:
+    import psycopg
+    IntegrityErrors = (sqlite3.IntegrityError, psycopg.IntegrityError)
+else:
+    IntegrityErrors = (sqlite3.IntegrityError,)
+
+def utcnow():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+# --- small database layer: SQLite on your PC, Postgres on Render ---
+class Row(dict):
+    def __init__(self, cols, vals):
+        super().__init__(zip(cols, vals)); self._v = tuple(vals)
+    def __getitem__(self, k):
+        return self._v[k] if isinstance(k, int) else super().__getitem__(k)
+
+class Result:
+    def __init__(self, cur):
+        self.cur = cur
+        self.cols = [c[0] for c in cur.description] if cur.description else []
+    def fetchone(self):
+        r = self.cur.fetchone()
+        return Row(self.cols, r) if r is not None else None
+    def fetchall(self):
+        return [Row(self.cols, r) for r in self.cur.fetchall()]
+    def __iter__(self):
+        return iter(self.fetchall())
+
+class DB:
+    def __init__(self):
+        self.conn = psycopg.connect(DATABASE_URL) if PG else sqlite3.connect(DB_PATH)
+    def _sql(self, q):
+        if PG:
+            q = (q.replace("?", "%s")
+                  .replace("GROUP_CONCAT(t.number)", "string_agg(t.number::text, ',')")
+                  .replace("INTEGER PRIMARY KEY", "SERIAL PRIMARY KEY"))
+        return q
+    def execute(self, q, params=()):
+        cur = self.conn.cursor(); cur.execute(self._sql(q), tuple(params)); return Result(cur)
+    def executemany(self, q, seq):
+        cur = self.conn.cursor(); cur.executemany(self._sql(q), list(seq))
+    def lock_comp(self, cid):
+        # stops two buyers getting the same ticket numbers at the same moment
+        if PG: self.execute("SELECT id FROM comps WHERE id=? FOR UPDATE", (cid,))
+        else: self.conn.execute("BEGIN IMMEDIATE")
+    def commit(self): self.conn.commit()
+    def rollback(self): self.conn.rollback()
+    def close(self): self.conn.close()
+
 def db():
     if "db" not in g:
-        g.db = sqlite3.connect(DB); g.db.row_factory = sqlite3.Row
+        g.db = DB()
     return g.db
 
 @app.teardown_appcontext
@@ -22,23 +73,26 @@ def close_db(e):
     d = g.pop("db", None)
     if d: d.close()
 
+SCHEMA = [
+ "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE, name TEXT, pw TEXT, is_admin INT DEFAULT 0, created TEXT)",
+ """CREATE TABLE IF NOT EXISTS comps(id INTEGER PRIMARY KEY, title TEXT, category TEXT, label TEXT, price REAL,
+    max_tickets INT, max_per_user INT DEFAULT 100, ends_at TEXT, question TEXT, answer TEXT, wrong1 TEXT, wrong2 TEXT,
+    status TEXT DEFAULT 'live', winner_ticket INT, winner_user INT, drawn_at TEXT, seed TEXT)""",
+ """CREATE TABLE IF NOT EXISTS instant_wins(id INTEGER PRIMARY KEY, comp_id INT, number INT, prize TEXT,
+    user_id INT, won_at TEXT, UNIQUE(comp_id, number))""",
+ """CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY, comp_id INT, user_id INT, number INT, bought TEXT,
+    UNIQUE(comp_id, number))""",
+]
+
 def init_db():
-    d = sqlite3.connect(DB)
-    d.executescript("""
-    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE, name TEXT, pw TEXT, is_admin INT DEFAULT 0, created TEXT);
-    CREATE TABLE IF NOT EXISTS comps(id INTEGER PRIMARY KEY, title TEXT, category TEXT, label TEXT, price REAL,
-        max_tickets INT, max_per_user INT DEFAULT 100, ends_at TEXT, question TEXT, answer TEXT, wrong1 TEXT, wrong2 TEXT,
-        status TEXT DEFAULT 'live', winner_ticket INT, winner_user INT, drawn_at TEXT, seed TEXT);
-    CREATE TABLE IF NOT EXISTS instant_wins(id INTEGER PRIMARY KEY, comp_id INT, number INT, prize TEXT,
-        user_id INT, won_at TEXT, UNIQUE(comp_id, number));
-    CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY, comp_id INT, user_id INT, number INT, bought TEXT,
-        UNIQUE(comp_id, number));
-    """)
+    d = DB()
+    for st in SCHEMA: d.execute(st)
+    d.commit()
     if not d.execute("SELECT 1 FROM users WHERE email=?", (ADMIN_EMAIL,)).fetchone():
         d.execute("INSERT INTO users(email,name,pw,is_admin,created) VALUES(?,?,?,1,?)",
-                  (ADMIN_EMAIL, "Admin", generate_password_hash(ADMIN_PASSWORD), datetime.utcnow().isoformat()))
+                  (ADMIN_EMAIL, "Admin", generate_password_hash(ADMIN_PASSWORD), utcnow().isoformat()))
     if not d.execute("SELECT 1 FROM comps").fetchone():
-        now = datetime.utcnow()
+        now = utcnow()
         q = ("How many days are in a leap year?", "366", "365", "364")
         seed = [("Range Rover Velar or €60K","cars","CAR",0.99,49000,3*24+5),
                 ("€100,000 Cash Instant Spin","cash","€100K",4.99,12000,3*24+11),
@@ -117,7 +171,7 @@ def sold(cid):
 def decorate(c):
     c = dict(c); c["sold"] = sold(c["id"]); c["left"] = c["max_tickets"] - c["sold"]
     c["pct"] = round(c["sold"] / c["max_tickets"] * 100) if c["max_tickets"] else 0
-    end = datetime.fromisoformat(c["ends_at"]); ms = (end - datetime.utcnow()).total_seconds()
+    end = datetime.fromisoformat(c["ends_at"]); ms = (end - utcnow()).total_seconds()
     c["ends_ms"] = int(end.timestamp() * 1000)
     if c["status"] == "drawn": c["when"] = "Drawn"
     elif c["left"] <= 0: c["when"] = "Sold out"
@@ -125,7 +179,7 @@ def decorate(c):
     elif ms < 86400: c["when"] = "Draw tonight"
     else: c["when"] = f"Draw in {int(ms//86400)}d {int(ms%86400//3600)}h"
     c["open"] = c["status"] == "live" and c["left"] > 0 and ms > 0
-    iw = db().execute("SELECT COUNT(*), SUM(user_id IS NULL) FROM instant_wins WHERE comp_id=?", (c["id"],)).fetchone()
+    iw = db().execute("SELECT COUNT(*), SUM(CASE WHEN user_id IS NULL THEN 1 ELSE 0 END) FROM instant_wins WHERE comp_id=?", (c["id"],)).fetchone()
     c["iw_total"], c["iw_left"] = iw[0], (iw[1] or 0)
     return c
 
@@ -160,11 +214,11 @@ def comp(cid):
         qty = min(qty, c["max_per_user"] - mine)
         if qty <= 0: flash("You've reached the ticket limit for this draw"); return redirect(request.path)
         d = db()
-        d.execute("BEGIN IMMEDIATE")  # lock so two buyers can't get the same numbers
+        d.lock_comp(cid)
         taken = {x[0] for x in d.execute("SELECT number FROM tickets WHERE comp_id=?", (cid,))}
         free = [n for n in range(1, c["max_tickets"]+1) if n not in taken]
         nums = random.sample(free, min(qty, len(free)))
-        now = datetime.utcnow().isoformat()
+        now = utcnow().isoformat()
         d.executemany("INSERT INTO tickets(comp_id,user_id,number,bought) VALUES(?,?,?,?)", [(cid,u["id"],n,now) for n in nums])
         wins = []
         if nums:
@@ -194,12 +248,12 @@ def register():
         if not request.form.get("age"): flash("You must be 18 or over"); return redirect(request.path)
         if len(p) < 6: flash("Password must be at least 6 characters"); return redirect(request.path)
         try:
-            cur = db().execute("INSERT INTO users(email,name,pw,created) VALUES(?,?,?,?)",
-                               (e, n, generate_password_hash(p), datetime.utcnow().isoformat()))
+            db().execute("INSERT INTO users(email,name,pw,created) VALUES(?,?,?,?)",
+                               (e, n, generate_password_hash(p), utcnow().isoformat()))
             db().commit()
-        except sqlite3.IntegrityError:
-            flash("That email is already registered"); return redirect(request.path)
-        session["uid"] = cur.lastrowid; flash(f"Welcome, {n}!"); return redirect(url_for("home"))
+        except IntegrityErrors:
+            db().rollback(); flash("That email is already registered"); return redirect(request.path)
+        session["uid"] = db().execute("SELECT id FROM users WHERE email=?", (e,)).fetchone()[0]; flash(f"Welcome, {n}!"); return redirect(url_for("home"))
     return render_template("auth.html", mode="register")
 
 @app.route("/login", methods=["GET","POST"])
@@ -219,8 +273,8 @@ def logout():
 @app.route("/my-tickets")
 @login_required
 def my_tickets():
-    rows = db().execute("""SELECT c.id,c.title,c.status,c.winner_ticket,c.winner_user,COUNT(t.id) n,GROUP_CONCAT(t.number) nums
-        FROM tickets t JOIN comps c ON c.id=t.comp_id WHERE t.user_id=? GROUP BY c.id ORDER BY c.ends_at""", (current_user()["id"],)).fetchall()
+    rows = db().execute("""SELECT c.id,c.title,c.status,c.winner_ticket,c.winner_user,c.ends_at,COUNT(t.id) n,GROUP_CONCAT(t.number) nums
+        FROM tickets t JOIN comps c ON c.id=t.comp_id WHERE t.user_id=? GROUP BY c.id,c.title,c.status,c.winner_ticket,c.winner_user,c.ends_at ORDER BY c.ends_at""", (current_user()["id"],)).fetchall()
     iws = db().execute("""SELECT i.number,i.prize,i.won_at,c.title FROM instant_wins i JOIN comps c ON c.id=i.comp_id
         WHERE i.user_id=? ORDER BY i.won_at DESC""", (current_user()["id"],)).fetchall()
     return render_template("my_tickets.html", rows=rows, iws=iws)
@@ -234,7 +288,7 @@ def admin():
         db().execute("INSERT INTO comps(title,category,label,price,max_tickets,max_per_user,ends_at,question,answer,wrong1,wrong2) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             (f["title"],f["category"],f["label"][:8].upper(),float(f["price"]),int(f["max_tickets"]),int(f["max_per_user"]),
              ends.isoformat(),f["question"],f["answer"],f["wrong1"],f["wrong2"]))
-        cid = db().execute("SELECT last_insert_rowid()").fetchone()[0]
+        cid = db().execute("SELECT MAX(id) FROM comps").fetchone()[0]
         try: prizes = parse_prizes(f.get("instant_wins", ""))
         except ValueError: prizes = []; flash("Couldn't read the instant win list, so none were added")
         if prizes: add_instant_wins(db(), cid, int(f["max_tickets"]), prizes)
@@ -256,7 +310,7 @@ def draw(cid):
     seed = secrets.token_hex(16)
     win = random.Random(seed).choice(tix)   # seed is stored so the draw can be re-checked later
     db().execute("UPDATE comps SET status='drawn',winner_ticket=?,winner_user=?,drawn_at=?,seed=? WHERE id=?",
-                 (win["number"], win["user_id"], datetime.utcnow().isoformat(), seed, cid))
+                 (win["number"], win["user_id"], utcnow().isoformat(), seed, cid))
     db().commit()
     name = db().execute("SELECT name FROM users WHERE id=?", (win["user_id"],)).fetchone()["name"]
     flash(f"Winner of {c['title']}: ticket #{win['number']} ({name})"); return redirect(url_for("admin"))

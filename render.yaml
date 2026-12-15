@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: drawdrop
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: admin@drawdrop.test
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: drawdrop-db
+          property: connectionString
+
+databases:
+  - name: drawdrop-db
+    plan: free
+    databaseName: drawdrop
+    user: drawdrop
