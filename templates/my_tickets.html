@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block body %}<div class="wrap"><div class="light"><h2 style="font-family:var(--page-display)">My tickets</h2>
+<table><tr><th>Competition</th><th>Tickets</th><th>Numbers</th><th>Result</th></tr>
+{% for r in rows %}<tr><td><a href="/comp/{{r.id}}">{{ r.title }}</a></td><td class="n">{{ r.n }}</td>
+<td style="font-size:12px">{{ r.nums.split(',')|map('int')|sort|join(', ') }}</td>
+<td>{% if r.status=='drawn' %}{% if r.winner_user==user.id %}<span class="winner">You won! #{{ r.winner_ticket }}</span>{% else %}Winner #{{ r.winner_ticket }}{% endif %}{% else %}Pending{% endif %}</td></tr>
+{% else %}<tr><td colspan="4">No tickets yet. <a href="/">Browse competitions</a></td></tr>{% endfor %}</table></div>
+{% if iws %}<div class="light"><h2 style="font-family:var(--page-display)">My instant wins</h2><table><tr><th>Prize</th><th>Competition</th><th>Ticket</th><th>Won</th></tr>
+{% for w in iws %}<tr><td class="winner">{{ w.prize }}</td><td>{{ w.title }}</td><td class="n">#{{ w.number }}</td><td>{{ w.won_at[:16].replace('T',' ') }}</td></tr>{% endfor %}</table></div>{% endif %}
+</div>{% endblock %}

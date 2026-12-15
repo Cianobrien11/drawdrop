@@ -1,0 +1,73 @@
+{% extends "base.html" %}{% block body %}
+<section class="hero"><div class="wrap" style="text-align:center">
+  <span class="tag">{{ d.comp }}</span>
+  <h1 style="font-size:clamp(32px,5vw,56px)">Spin to reveal your instant wins</h1>
+  <p style="margin:0 auto">You bought {{ d.nums|length }} tickets. Spin the wheel to see if any of them hide a prize.</p>
+  <div class="wheel-box">
+    <div class="pointer"></div>
+    <canvas id="wheel" width="420" height="420"></canvas>
+  </div>
+  <button class="btn" id="spinBtn" style="max-width:320px;margin:0 auto">SPIN</button>
+  <div id="result" class="result" hidden>
+    {% if d.wins %}
+      <h2>🎉 You won {{ d.wins|length }} instant prize{{ 's' if d.wins|length>1 }}!</h2>
+      <ul>{% for w in d.wins %}<li><b>{{ w.prize }}</b> on ticket #{{ w.number }}</li>{% endfor %}</ul>
+    {% else %}
+      <h2>No instant win this time</h2>
+      <p>Your tickets are still in the main draw.</p>
+    {% endif %}
+    <p style="font-size:13px;opacity:.8">Your numbers: #{{ d.nums[:30]|join(', #') }}{{ ' …' if d.nums|length>30 }}</p>
+    <a class="btn" href="/my-tickets" style="max-width:320px;margin:12px auto 0;text-decoration:none">See my tickets</a>
+  </div>
+</div></section>
+<script>
+const won = {{ d.wins|tojson }};
+const segs = ["€5,000","Try again","€100","Try again","€20","Free tickets","Try again","€1,000","Try again","€50","Try again","€500"];
+const cols = ["#FF2E88","#2A0E5C","#FFD60A","#3B1478","#00E0FF","#B620E0","#2A0E5C","#FF4D00","#3B1478","#00E5A0","#2A0E5C","#FFB800"];
+const cv = document.getElementById('wheel'), ctx = cv.getContext('2d'), N = segs.length, A = 2*Math.PI/N;
+let rot = 0;
+function draw(){
+  ctx.clearRect(0,0,420,420); ctx.save(); ctx.translate(210,210); ctx.rotate(rot);
+  for(let i=0;i<N;i++){
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,200,i*A,(i+1)*A); ctx.fillStyle=cols[i]; ctx.fill();
+    ctx.strokeStyle="#14062E"; ctx.lineWidth=3; ctx.stroke();
+    ctx.save(); ctx.rotate(i*A+A/2); ctx.textAlign="right"; ctx.fillStyle=(cols[i]==="#2A0E5C"||cols[i]==="#3B1478")?"#fff":"#14062E";
+    ctx.font="bold 17px 'DM Sans', Arial"; ctx.fillText(segs[i],185,6); ctx.restore();
+  }
+  ctx.beginPath(); ctx.arc(0,0,34,0,2*Math.PI); ctx.fillStyle="#FFD60A"; ctx.fill();
+  ctx.fillStyle="#14062E"; ctx.font="bold 14px 'Archivo Black', Arial"; ctx.textAlign="center"; ctx.fillText("DD",0,5);
+  ctx.restore();
+}
+draw();
+// pick the segment to land on: closest match to the best prize, else a "Try again" slot
+function target(){
+  if(!won.length){ const t=segs.map((s,i)=>s==="Try again"?i:-1).filter(i=>i>=0); return t[Math.floor(Math.random()*t.length)]; }
+  const p = won[0].prize.toLowerCase();
+  let i = segs.findIndex(s=>s!=="Try again" && p.includes(s.toLowerCase().replace(/[€,]/g,'').trim()) );
+  if(i<0) i = segs.findIndex(s=>s!=="Try again" && p.includes(s.toLowerCase()));
+  if(i<0) i = 11;
+  return i;
+}
+document.getElementById('spinBtn').onclick = function(){
+  this.disabled = true; this.textContent = "Spinning…";
+  const t = target();
+  // pointer is at the top (-90°). Final angle puts the middle of segment t under it.
+  const final = -Math.PI/2 - (t*A + A/2) + (Math.random()-.5)*A*0.6;
+  const start = rot, end = final - 2*Math.PI*(6 + Math.ceil((start-final)/(2*Math.PI)));
+  const dur = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 4500, t0 = performance.now();
+  (function step(now){
+    const k = Math.min(1,(now-t0)/dur), e = 1-Math.pow(1-k,4);
+    rot = start + (end-start)*e; draw();
+    if(k<1) requestAnimationFrame(step);
+    else { document.getElementById('result').hidden = false; document.getElementById('spinBtn').hidden = true;
+           if(won.length) confetti(); }
+  })(t0);
+};
+function confetti(){
+  const c=document.createElement('canvas'); c.className='confetti'; c.width=innerWidth; c.height=innerHeight; document.body.appendChild(c);
+  const x=c.getContext('2d'), ps=Array.from({length:160},()=>({x:Math.random()*c.width,y:-20-Math.random()*c.height*.5,
+    v:2+Math.random()*4,r:Math.random()*6.28,c:cols[Math.floor(Math.random()*cols.length)]}));
+  let f=0;(function a(){x.clearRect(0,0,c.width,c.height);ps.forEach(p=>{p.y+=p.v;p.r+=.1;x.save();x.translate(p.x,p.y);x.rotate(p.r);
+    x.fillStyle=p.c;x.fillRect(-4,-7,8,14);x.restore()});if(++f<240)requestAnimationFrame(a);else c.remove()})();
+}
+</script>{% endblock %}

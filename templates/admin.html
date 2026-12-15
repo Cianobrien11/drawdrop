@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block body %}<div class="wrap">
+<div class="light"><h2 style="font-family:var(--page-display);margin-top:0">Admin</h2><p>{{ users }} users · €{{ '%.2f'|format(revenue) }} in demo ticket sales</p>
+<table><tr><th>Competition</th><th>Sold</th><th>Instant wins left</th><th>Status</th><th>Ends (UTC)</th><th></th></tr>
+{% for c in comps %}<tr><td>{{ c.title }}</td><td class="n">{{ c.sold }} / {{ c.max_tickets }}</td><td class="n">{{ c.iw_left }} / {{ c.iw_total }}</td>
+<td>{% if c.status=='drawn' %}<span class="winner">Won by #{{ c.winner_ticket }}</span>{% else %}{{ c.when }}{% endif %}</td><td>{{ c.ends_at[:16].replace('T',' ') }}</td>
+<td>{% if c.status!='drawn' %}<form method="post" action="/admin/draw/{{c.id}}" onsubmit="return confirm('Draw a winner now?')"><button class="small-btn">Draw winner</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
+<form class="light" method="post" style="max-width:640px"><h3 style="margin-top:0">New competition</h3>
+<label>Title</label><input name="title" required style="width:100%;padding:9px;margin:4px 0 10px">
+<label>Category</label><select name="category" style="width:100%;padding:9px;margin:4px 0 10px"><option>cash</option><option>tech</option><option>cars</option><option>trips</option></select>
+<label>Card label (short, e.g. "€5K")</label><input name="label" required maxlength="8" style="width:100%;padding:9px;margin:4px 0 10px">
+<label>Ticket price (€)</label><input name="price" type="number" step="0.01" min="0.1" required style="width:100%;padding:9px;margin:4px 0 10px">
+<label>Max tickets</label><input name="max_tickets" type="number" min="1" required style="width:100%;padding:9px;margin:4px 0 10px">
+<label>Max per person</label><input name="max_per_user" type="number" min="1" value="100" style="width:100%;padding:9px;margin:4px 0 10px">
+<label>Draw date/time (UTC)</label><input name="ends_at" type="datetime-local" required style="width:100%;padding:9px;margin:4px 0 10px">
+<label>Skill question</label><input name="question" required style="width:100%;padding:9px;margin:4px 0 10px">
+<label>Correct answer / wrong answer / wrong answer</label>
+<div style="display:flex;gap:8px"><input name="answer" required style="flex:1;padding:9px"><input name="wrong1" required style="flex:1;padding:9px"><input name="wrong2" required style="flex:1;padding:9px"></div>
+<label style="display:block;margin-top:12px">Instant wins (optional, one per line as "prize x count")</label>
+<textarea name="instant_wins" rows="4" placeholder="€500 cash x 2&#10;€20 cash x 50&#10;Free 5 tickets x 100" style="width:100%;padding:9px;margin:4px 0 10px;font:14px var(--page-body)"></textarea>
+<button class="small-btn" style="margin-top:14px;padding:11px 18px">Create competition</button></form>
+<div class="light"><h3 style="margin-top:0">Latest instant wins</h3><table><tr><th>Who</th><th>Prize</th><th>Competition</th><th>Ticket</th><th>When (UTC)</th></tr>
+{% for w in iw_recent %}<tr><td>{{ w.name }}</td><td class="winner">{{ w.prize }}</td><td>{{ w.title }}</td><td class="n">#{{ w.number }}</td><td>{{ w.won_at[:16].replace('T',' ') }}</td></tr>
+{% else %}<tr><td colspan="5">None yet</td></tr>{% endfor %}</table></div></div>{% endblock %}

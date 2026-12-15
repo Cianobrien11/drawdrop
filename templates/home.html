@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% block body %}
+{% if featured %}<section class="hero"><div class="wrap hero-grid">
+  <div><span class="tag">Featured draw</span><h1>{{ featured.title }}</h1>
+  <p>{{ featured.max_tickets|int }} tickets max at €{{ '%.2f'|format(featured.price) }} each, so you know your odds before you enter.</p></div>
+  <div class="panel"><div style="font-size:14px;opacity:.8">Draw closes in</div>
+    <div class="clock" id="heroClock" data-end="{{ featured.ends_ms }}"></div>
+    <div class="bar"><i style="width:{{ featured.pct }}%"></i></div>
+    <div class="meta"><span>{{ featured.pct }}% sold</span><span>{{ featured.sold }} / {{ featured.max_tickets }}</span></div>
+    <a class="btn" style="text-align:center;text-decoration:none" href="/comp/{{ featured.id }}">Enter now · €{{ '%.2f'|format(featured.price) }}</a></div>
+</div></section>{% endif %}
+{% if iw_feed %}<div class="ticker"><div class="ticker-track">{% for w in iw_feed %}<span>⚡ {{ w.name }} won {{ w.prize }} on {{ w.title }}</span>{% endfor %}{% for w in iw_feed %}<span>⚡ {{ w.name }} won {{ w.prize }} on {{ w.title }}</span>{% endfor %}</div></div>{% endif %}
+<section class="list" id="comps"><div class="wrap">
+  <div class="head"><h2>Live competitions</h2><div class="tabs">
+  {% for k,l in [('all','All'),('cash','Cash'),('tech','Tech'),('cars','Cars'),('trips','Trips')] %}
+    <a href="/?f={{k}}#comps" style="text-decoration:none"><button class="{{ 'on' if f==k }}">{{l}}</button></a>{% endfor %}</div></div>
+  <div class="grid">{% for c in comps %}{% set gr = grads[c.id % grads|length] %}
+    <div class="card"><div class="thumb {{ '' if c.open else 'sold' }}" style="--g1:{{gr[0]}};--g2:{{gr[1]}}"><span class="when">{{ c.when }}</span>{% if c.iw_total %}<span class="iw-badge">⚡ {{ c.iw_left }} instant wins left</span>{% endif %}{{ c.label }}</div>
+    <div class="body"><h3>{{ c.title }}</h3>
+    <div class="row"><span class="price">€{{ '%.2f'|format(c.price) }}</span><span>{{ c.pct }}% sold</span></div>
+    <div class="bar"><i style="width:{{ c.pct }}%"></i></div>
+    <div class="row"><span>{{ c.left }} left</span><span>of {{ c.max_tickets }}</span></div>
+    {% if c.open %}<a href="/comp/{{ c.id }}"><button style="width:100%">Enter now</button></a>{% else %}<button disabled>{{ c.when }}</button>{% endif %}
+    </div></div>{% else %}<p style="color:#fff">No competitions in this category.</p>{% endfor %}</div>
+</div></section>
+<section class="how" id="winners"><div class="wrap"><div class="head"><h2>Recent winners</h2></div>
+  <div class="steps">{% for w in winners %}<div><h4>{{ w.name }}</h4><p>Won {{ w.title }} with ticket #{{ w.winner_ticket }}</p></div>
+  {% else %}<p>No draws yet. The admin can run one from the Admin page.</p>{% endfor %}</div></div></section>
+<script>
+const el=document.getElementById('heroClock');
+if(el){const end=+el.dataset.end;const t=()=>{let ms=Math.max(0,end-Date.now());const v=[ms/864e5,ms%864e5/36e5,ms%36e5/6e4,ms%6e4/1e3].map(Math.floor);
+el.innerHTML=['Days','Hours','Mins','Secs'].map((l,i)=>`<div><b>${String(v[i]).padStart(2,'0')}</b><small>${l}</small></div>`).join('')};t();setInterval(t,1000)}
+</script>{% endblock %}

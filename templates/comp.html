@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block body %}
+<section class="hero"><div class="wrap hero-grid">
+<div><span class="tag">{{ c.when }}</span><h1>{{ c.title }}</h1><p>{{ c.left }} of {{ c.max_tickets }} tickets left · max {{ c.max_per_user }} per person.</p>
+<div class="bar" style="max-width:520px"><i style="width:{{ c.pct }}%"></i></div>
+{% if c.iw_total %}<p style="margin-top:18px"><span class="tag" style="background:var(--page-pink);color:#fff">⚡ Instant wins</span> {{ c.iw_left }} of {{ c.iw_total }} instant prizes still to be won. Buy tickets and spin to see if you've hit one.</p>{% endif %}</div>
+<form class="sheet" method="post" style="color:var(--page-ink)">
+  <h3>€{{ '%.2f'|format(c.price) }} per ticket</h3>
+  {% if c.open %}
+  <div class="qty"><button type="button" onclick="s(-1)">−</button><b id="q">5</b><button type="button" onclick="s(1)">+</button><span style="color:var(--page-grey);font-size:13px">tickets</span></div>
+  <input type="hidden" name="qty" id="qi" value="5">
+  <div class="q">{{ c.question }}</div>
+  <div class="opts">{% for o in opts %}<label><input type="radio" name="answer" value="{{o}}" required>{{o}}</label>{% endfor %}</div>
+  <div class="total"><span>Total</span><span id="tot"></span></div>
+  <button class="btn">{{ ('Buy & spin' if c.iw_total else 'Buy tickets') if user else 'Log in to enter' }}</button>
+  {% else %}<p>This competition is closed.</p>{% endif %}
+</form></div></section>
+<script>let q=5;const p={{ c.price }};function s(n){q=Math.min(100,Math.max(1,q+n));u()}
+function u(){document.getElementById('q').textContent=q;document.getElementById('qi').value=q;document.getElementById('tot').textContent='€'+(q*p).toFixed(2)}if(document.getElementById('q'))u()</script>
+{% endblock %}

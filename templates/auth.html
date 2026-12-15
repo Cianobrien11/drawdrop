@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block body %}<form class="form" method="post">
+<h2>{{ 'Create account' if mode=='register' else 'Log in' }}</h2>
+{% if mode=='register' %}<label>Name</label><input name="name" required>{% endif %}
+<label>Email</label><input name="email" type="email" required>
+<label>Password</label><input name="password" type="password" required>
+{% if mode=='register' %}<label style="font-weight:400"><input type="checkbox" name="age" style="width:auto"> I am 18 or over</label>{% endif %}
+<button class="btn">{{ 'Sign up' if mode=='register' else 'Log in' }}</button>
+<p style="font-size:14px">{% if mode=='register' %}Have an account? <a href="/login">Log in</a>{% else %}New here? <a href="/register">Sign up</a>{% endif %}</p>
+</form>{% endblock %}

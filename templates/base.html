@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DrawDrop</title><link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head><body>
+<div class="demo">DEMO SITE · no real payments</div>
+<header><div class="wrap nav">
+  <a href="/" class="logo" style="text-decoration:none">Draw<span>Drop</span></a>
+  <nav><a href="/#comps">Competitions</a><a href="/#winners">Winners</a>{% if user and user.is_admin %}<a href="/admin">Admin</a>{% endif %}
+  {% if user %}<a href="/logout">Log out</a>{% else %}<a href="/login">Log in</a><a href="/register">Sign up</a>{% endif %}</nav>
+  <a class="cart" style="text-decoration:none" href="{{ '/my-tickets' if user else '/login' }}">My tickets · {{ my_count }}</a>
+</div></header>
+<div class="wrap">{% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}</div>
+{% block body %}{% endblock %}
+<footer><div class="wrap"><div class="logo">Draw<span>Drop</span></div>
+<p>Demo prototype. A live site needs legal review (Gambling Regulation Act 2024 / GRAI), a payment provider, age checks, a free entry route and responsible-play tools.</p></div></footer>
+</body></html>
