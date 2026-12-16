@@ -11,6 +11,12 @@ PG = DATABASE_URL.startswith(("postgres://", "postgresql://"))
 DB_PATH = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "drawdrop.db"))
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@drawdrop.test")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
+STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+STRIPE_ON = STRIPE_SECRET_KEY.startswith(("sk_test_", "sk_live_"))
+if STRIPE_ON:
+    import stripe
+    stripe.api_key = STRIPE_SECRET_KEY
 # With no email service connected, verification/reset links are shown on screen (demo only).
 DEMO_EMAIL = os.environ.get("DEMO_EMAIL", "1") == "1"
 COUNTIES = ["Carlow","Cavan","Clare","Cork","Donegal","Dublin","Galway","Kerry","Kildare","Kilkenny","Laois","Leitrim",
@@ -42,6 +48,7 @@ class Result:
     def __init__(self, cur):
         self.cur = cur
         self.cols = [c[0] for c in cur.description] if cur.description else []
+        self.rowcount = cur.rowcount
     def fetchone(self):
         r = self.cur.fetchone(); return Row(self.cols, r) if r is not None else None
     def fetchall(self):
@@ -97,6 +104,8 @@ MIGRATIONS = [
  ("comps","retail_value","REAL"),("comps","cash_alt","REAL"),("comps","description","TEXT"),("comps","specs","TEXT"),
  ("comps","images","TEXT"),("comps","featured","INT DEFAULT 0"),("comps","min_sell_pct","INT DEFAULT 0"),
  ("comps","winner_photo","TEXT"),
+ ("orders","stripe_session","TEXT"),("orders","payment_intent","TEXT"),("orders","refunded","REAL DEFAULT 0"),
+ ("orders","receipt_url","TEXT"),("orders","fulfilled_at","TEXT"),("orders","note","TEXT"),("tickets","order_id","INT"),
 ]
 
 SEED = [
@@ -159,8 +168,8 @@ def init_db():
                                          s["max_per_user"],r["id"]))
     # use the bundled prize photos for the demo competitions unless an admin has set real ones
     for i, s in enumerate(SEED, start=1):
-        d.execute("""UPDATE comps SET images=? WHERE id=? AND (images IS NULL OR images='' OR images LIKE 'https://images.unsplash%')""",
-                  (s["images"], i))
+        d.execute("""UPDATE comps SET images=? WHERE id=? AND (images IS NULL OR images='' OR images LIKE ?)""",
+                  (s["images"], i, "https://images.unsplash%"))
     if not d.execute("SELECT 1 FROM instant_wins").fetchone():
         demo = {1: [("€500 cash", 5), ("€50 cash", 40), ("10 free tickets", 100)],
                 2: [("€5,000 cash", 1), ("€1,000 cash", 3), ("€100 cash", 25), ("€20 cash", 150)],
@@ -223,7 +232,8 @@ def dt(v):
 def inject():
     u = current_user(); n = 0
     if u: n = db().execute("SELECT COUNT(*) FROM tickets WHERE user_id=?", (u["id"],)).fetchone()[0]
-    return dict(user=u, my_count=n, grads=GRADS, counties=COUNTIES)
+    return dict(user=u, my_count=n, grads=GRADS, counties=COUNTIES, stripe_on=STRIPE_ON,
+                stripe_test=STRIPE_SECRET_KEY.startswith("sk_test_"))
 
 def login_required(f):
     @wraps(f)
@@ -342,24 +352,35 @@ def comp(cid):
             if spent + total > u["monthly_limit"]:
                 flash(f"This would take you over your monthly limit of {money(u['monthly_limit'])} "
                       f"(you've spent {money(spent,2)} this month)."); return redirect(request.path)
-        d = db(); d.lock_comp(cid)
-        taken = {x[0] for x in d.execute("SELECT number FROM tickets WHERE comp_id=?", (cid,))}
-        free = [n for n in range(1, c["max_tickets"]+1) if n not in taken]
-        nums = random.SystemRandom().sample(free, min(qty, len(free)))
-        now = utcnow().isoformat()
-        d.executemany("INSERT INTO tickets(comp_id,user_id,number,bought) VALUES(?,?,?,?)", [(cid,u["id"],n,now) for n in nums])
+        if c["left"] <= 0: flash("Sorry, this competition has just sold out"); return redirect(request.path)
+        qty = min(qty, c["left"]); total = round(qty * c["price"], 2); now = utcnow().isoformat()
+        d = db()
         d.execute("INSERT INTO orders(user_id,comp_id,qty,unit_price,total,status,created) VALUES(?,?,?,?,?,?,?)",
-                  (u["id"], cid, len(nums), c["price"], round(len(nums)*c["price"],2), "demo – not charged", now))
-        wins = []
-        if nums:
-            ph = ",".join("?" * len(nums))
-            for w in d.execute(f"SELECT id,number,prize FROM instant_wins WHERE comp_id=? AND user_id IS NULL AND number IN ({ph})", (cid,*nums)).fetchall():
-                d.execute("UPDATE instant_wins SET user_id=?, won_at=? WHERE id=?", (u["id"], now, w["id"]))
-                wins.append({"number": w["number"], "prize": w["prize"]})
+                  (u["id"], cid, qty, c["price"], total, "pending" if STRIPE_ON else "demo", now))
         d.commit()
-        session["last_spin"] = {"comp": c["title"], "cid": cid, "nums": sorted(nums), "wins": wins,
-                                "has_iw": c["iw_total"] > 0, "total": round(len(nums)*c["price"],2)}
-        return redirect(url_for("spin"))
+        oid = d.execute("SELECT MAX(id) FROM orders WHERE user_id=?", (u["id"],)).fetchone()[0]
+        if not STRIPE_ON:
+            fulfil_order(oid, demo=True)
+            return redirect(url_for("reveal", oid=oid))
+        try:
+            cs = stripe.checkout.Session.create(
+                mode="payment",
+                customer_email=u["email"],
+                line_items=[{"quantity": qty, "price_data": {
+                    "currency": "eur", "unit_amount": int(round(c["price"] * 100)),
+                    "product_data": {"name": f"{c['title']} – competition entry",
+                                     "description": f"Entries close {dt(c['ends_at'])}. Max {c['max_per_user']} per person."}}}],
+                metadata={"order_id": str(oid), "comp_id": str(cid), "user_id": str(u["id"])},
+                payment_intent_data={"metadata": {"order_id": str(oid)}},
+                success_url=url_for("checkout_success", _external=True) + "?session_id={CHECKOUT_SESSION_ID}",
+                cancel_url=url_for("checkout_cancel", oid=oid, _external=True),
+                expires_at=int((datetime.now(timezone.utc) + timedelta(minutes=31)).timestamp()))
+        except Exception as e:
+            app.logger.exception("Stripe checkout failed")
+            d.execute("UPDATE orders SET status='failed', note=? WHERE id=?", (str(e)[:200], oid)); d.commit()
+            flash("We couldn't start the payment. You haven't been charged. Please try again."); return redirect(request.path)
+        d.execute("UPDATE orders SET stripe_session=? WHERE id=?", (cs.id, oid)); d.commit()
+        return redirect(cs.url, code=303)
     opts = [c["answer"], c["wrong1"], c["wrong2"]]; random.shuffle(opts)
     return render_template("comp.html", c=c, opts=opts, mine=mine, iws=iw_summary(cid),
                            blocker=entry_blocker(u) if u else None)
@@ -372,8 +393,121 @@ def entry_blocker(u):
     return None
 
 def month_spend(uid):
+    """Paid orders this month, plus checkouts started in the last 35 minutes that might still be paid."""
     start = utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
-    return db().execute("SELECT COALESCE(SUM(total),0) FROM orders WHERE user_id=? AND created>=?", (uid, start)).fetchone()[0]
+    recent = (utcnow() - timedelta(minutes=35)).isoformat()
+    return db().execute("""SELECT COALESCE(SUM(total - COALESCE(refunded,0)),0) FROM orders WHERE user_id=? AND created>=?
+        AND (status IN ('paid','demo','demo – not charged','paid – part refunded') OR (status='pending' AND created>=?))""",
+        (uid, start, recent)).fetchone()[0]
+
+# ---------- payments ----------
+def fulfil_order(oid, demo=False, payment_intent=None):
+    """Turn a paid order into ticket numbers. Safe to call more than once (webhook + success page)."""
+    d = DB()
+    try:
+        o = d.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
+        if not o or o["fulfilled_at"]: return
+        c = d.execute("SELECT * FROM comps WHERE id=?", (o["comp_id"],)).fetchone()
+        d.lock_comp(o["comp_id"])
+        claimed = d.execute("UPDATE orders SET fulfilled_at=? WHERE id=? AND fulfilled_at IS NULL", (utcnow().isoformat(), oid)).rowcount
+        if claimed != 1: d.rollback(); return
+        taken = {x[0] for x in d.execute("SELECT number FROM tickets WHERE comp_id=?", (c["id"],))}
+        mine = d.execute("SELECT COUNT(*) FROM tickets WHERE comp_id=? AND user_id=?", (c["id"], o["user_id"])).fetchone()[0]
+        free = [n for n in range(1, c["max_tickets"] + 1) if n not in taken]
+        n = max(0, min(o["qty"], len(free), c["max_per_user"] - mine))
+        nums = random.SystemRandom().sample(free, n)
+        now = utcnow().isoformat()
+        d.executemany("INSERT INTO tickets(comp_id,user_id,number,bought,order_id) VALUES(?,?,?,?,?)",
+                      [(c["id"], o["user_id"], x, now, oid) for x in nums])
+        if nums:
+            ph = ",".join("?" * len(nums))
+            for w in d.execute(f"SELECT id FROM instant_wins WHERE comp_id=? AND user_id IS NULL AND number IN ({ph})", (c["id"], *nums)).fetchall():
+                d.execute("UPDATE instant_wins SET user_id=?, won_at=? WHERE id=?", (o["user_id"], now, w["id"]))
+        short = o["qty"] - n
+        refund = round(short * o["unit_price"], 2)
+        status = "demo" if demo else ("paid – part refunded" if short else "paid")
+        d.execute("UPDATE orders SET status=?, qty=?, refunded=?, payment_intent=COALESCE(?,payment_intent), note=? WHERE id=?",
+                  (status, n, 0 if demo else refund, payment_intent, f"{short} entries unavailable, refunded" if short else None, oid))
+        d.commit()
+        if STRIPE_ON and not demo and payment_intent:
+            try:
+                if refund > 0:
+                    stripe.Refund.create(payment_intent=payment_intent, amount=int(round(refund * 100)))
+                pi = stripe.PaymentIntent.retrieve(payment_intent, expand=["latest_charge"])
+                url = pi.latest_charge.receipt_url if pi.latest_charge else None
+                if url: d.execute("UPDATE orders SET receipt_url=? WHERE id=?", (url, oid)); d.commit()
+            except Exception:
+                app.logger.exception("Stripe refund/receipt step failed for order %s", oid)
+    finally:
+        d.close()
+
+def handle_paid_session(cs):
+    if cs["payment_status"] != "paid": return None
+    oid = int(cs["metadata"]["order_id"])
+    fulfil_order(oid, payment_intent=cs["payment_intent"])
+    return oid
+
+@app.route("/checkout/success")
+@login_required
+def checkout_success():
+    if not STRIPE_ON: return redirect(url_for("account", tab="orders"))
+    try:
+        cs = stripe.checkout.Session.retrieve(request.args.get("session_id", ""))
+    except Exception:
+        flash("We couldn't find that payment."); return redirect(url_for("account", tab="orders"))
+    if int(cs["metadata"]["user_id"]) != current_user()["id"]: abort(403)
+    oid = handle_paid_session(cs)
+    if not oid:
+        flash("Your payment is still processing. Your tickets will appear here as soon as it's confirmed.")
+        return redirect(url_for("account", tab="orders"))
+    return redirect(url_for("reveal", oid=oid))
+
+@app.route("/checkout/cancel/<int:oid>")
+@login_required
+def checkout_cancel(oid):
+    o = db().execute("SELECT * FROM orders WHERE id=? AND user_id=?", (oid, current_user()["id"])).fetchone()
+    if o and o["status"] == "pending":
+        db().execute("UPDATE orders SET status='cancelled' WHERE id=?", (oid,)); db().commit()
+        if STRIPE_ON and o["stripe_session"]:
+            try: stripe.checkout.Session.expire(o["stripe_session"])
+            except Exception: pass
+    flash("Payment cancelled. You haven't been charged.")
+    return redirect(url_for("comp", cid=o["comp_id"]) if o else url_for("home"))
+
+@app.route("/stripe/webhook", methods=["POST"])
+def stripe_webhook():
+    if not STRIPE_ON or not STRIPE_WEBHOOK_SECRET: abort(404)
+    try:
+        event = stripe.Webhook.construct_event(request.get_data(), request.headers.get("Stripe-Signature", ""), STRIPE_WEBHOOK_SECRET)
+    except Exception:
+        return "bad signature", 400
+    obj = event["data"]["object"]
+    if event["type"] in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
+        handle_paid_session(obj)
+    elif event["type"] == "checkout.session.expired":
+        oid = int(obj["metadata"]["order_id"])
+        db().execute("UPDATE orders SET status='expired' WHERE id=? AND status='pending'", (oid,)); db().commit()
+    return "ok", 200
+
+@app.route("/order/<int:oid>/reveal")
+@login_required
+def reveal(oid):
+    o = db().execute("SELECT o.*, c.title, c.id cid FROM orders o JOIN comps c ON c.id=o.comp_id WHERE o.id=? AND o.user_id=?",
+                     (oid, current_user()["id"])).fetchone()
+    if not o: abort(404)
+    if not o["fulfilled_at"]:
+        flash("Your payment is still being confirmed. Refresh in a moment."); return redirect(url_for("account", tab="orders"))
+    nums = sorted(r["number"] for r in db().execute("SELECT number FROM tickets WHERE order_id=?", (oid,)).fetchall())
+    wins = []
+    if nums:
+        ph = ",".join("?" * len(nums))
+        wins = [dict(number=w["number"], prize=w["prize"]) for w in db().execute(
+            f"SELECT number,prize FROM instant_wins WHERE comp_id=? AND user_id=? AND number IN ({ph})",
+            (o["cid"], current_user()["id"], *nums)).fetchall()]
+    has_iw = db().execute("SELECT COUNT(*) FROM instant_wins WHERE comp_id=?", (o["cid"],)).fetchone()[0] > 0
+    if o["refunded"]: flash(f"{o['note']}: {money(o['refunded'],2)} is on its way back to your card.")
+    return render_template("spin.html", d=dict(comp=o["title"], nums=nums, wins=wins, has_iw=has_iw,
+                                              total=round(o["total"] - (o["refunded"] or 0), 2)))
 
 @app.route("/spin")
 @login_required
@@ -590,7 +724,8 @@ def admin():
         db().commit(); flash("Competition created"); return redirect(url_for("admin"))
     comps = all_comps()
     users = db().execute("SELECT COUNT(*) FROM users WHERE is_admin=0").fetchone()[0]
-    revenue = db().execute("SELECT COALESCE(SUM(total),0) FROM orders").fetchone()[0]
+    revenue = db().execute("""SELECT COALESCE(SUM(total - COALESCE(refunded,0)),0) FROM orders
+        WHERE status IN ('paid','paid – part refunded')""").fetchone()[0]
     iw_recent = db().execute("""SELECT i.number,i.prize,i.won_at,c.title,u.name FROM instant_wins i JOIN comps c ON c.id=i.comp_id
         JOIN users u ON u.id=i.user_id ORDER BY i.won_at DESC LIMIT 20""").fetchall()
     return render_template("admin.html", comps=comps, users=users, revenue=revenue, iw_recent=iw_recent)

@@ -30,8 +30,10 @@
 {% elif tab=='orders' %}
 <div class="light"><h2>Order history</h2>
 {% if orders %}<table class="t"><tr><th>Order</th><th>Date</th><th>Competition</th><th style="text-align:right">Entries</th><th style="text-align:right">Total</th><th>Payment</th></tr>
-{% for o in orders %}<tr><td>DD-{{ '%05d'|format(o.id) }}</td><td>{{ o.created[:16].replace('T',' ') }}</td><td>{{ o.title }}</td><td class="n">{{ o.qty }}</td><td class="n">{{ o.total|money(2) }}</td><td>{{ o.status }}</td></tr>{% endfor %}
-</table><p class="fine">Receipts and refunds will appear here once payments are connected.</p>{% else %}<p>No orders yet.</p>{% endif %}</div>
+{% for o in orders %}<tr><td>DD-{{ '%05d'|format(o.id) }}</td><td>{{ o.created[:16].replace('T',' ') }}</td><td>{{ o.title }}</td><td class="n">{{ o.qty }}</td><td class="n">{{ o.total|money(2) }}{% if o.refunded %}<br><small style="color:var(--ok)">−{{ o.refunded|money(2) }} refunded</small>{% endif %}</td>
+<td>{% set st = o.status %}{% if st in ['paid','paid – part refunded'] %}<span class="won">Paid</span>{% elif st=='pending' %}Awaiting payment{% elif st=='cancelled' %}Cancelled, not charged{% elif st=='expired' %}Expired, not charged{% elif st=='failed' %}Failed, not charged{% else %}Demo, not charged{% endif %}
+{% if o.receipt_url %}<br><a href="{{ o.receipt_url }}" target="_blank" rel="noopener">Receipt</a>{% endif %}{% if o.fulfilled_at %} · <a href="/order/{{ o.id }}/reveal">Tickets</a>{% endif %}</td></tr>{% endfor %}
+</table><p class="fine">{% if stripe_on %}Card payments are handled by Stripe. DrawDrop never sees your card number.{% else %}Payments aren't connected, so orders here are demo only.{% endif %}</p>{% else %}<p>No orders yet.</p>{% endif %}</div>
 
 {% else %}
 <div class="light"><h2>Your details</h2>

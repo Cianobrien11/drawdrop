@@ -3,7 +3,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
 <body class="{% block bodyclass %}{% endblock %}">
-<div class="demo">DEMO SITE · test data only · no real payments, prizes or draws</div>
+{% if stripe_test %}<div class="demo">TEST MODE · pay with card 4242 4242 4242 4242, any future date, any CVC · no real money is taken</div>{% elif stripe_on %}<div class="demo" style="display:none"></div>{% else %}<div class="demo">DEMO SITE · test data only · no real payments, prizes or draws</div>{% endif %}
 <header><div class="wrap nav">
   <a href="/" class="logo">Draw<span>Drop</span></a>
   {% set p = request.path %}

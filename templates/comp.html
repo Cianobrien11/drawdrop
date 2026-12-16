@@ -89,7 +89,7 @@
     <div class="tot"><span>Total</span><span id="sT"></span></div>
   </div>
   <button class="btn block" style="margin-top:14px">{{ 'Continue to payment' if user else 'Log in to enter' }}</button>
-  <p class="fine">Demo: no card is charged. Your entries and ticket numbers are added straight to your account.{% if c.iw_total %} You'll spin to reveal any instant wins.{% endif %}</p>
+  <p class="fine">{% if stripe_on %}🔒 You'll pay securely with Stripe. Your ticket numbers are given out once payment is confirmed. If the draw sells out while you're paying, unused entries are refunded automatically.{% else %}Demo: no card is charged. Your entries and ticket numbers are added straight to your account.{% endif %}{% if c.iw_total %} You'll spin to reveal any instant wins.{% endif %}</p>
   {% endif %}
 </form>
 </aside>
