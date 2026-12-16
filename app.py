@@ -104,27 +104,27 @@ SEED = [
       retail=78500, cash=60000, featured=1,
       desc="A brand-new Range Rover Velar Dynamic SE, delivered to your door anywhere in Ireland, with the first year's motor tax paid. Prefer the money? Take €60,000 tax-free cash instead.",
       specs="Engine: 2.0 P250 petrol, 250 PS|Transmission: 8-speed automatic, AWD|Colour: Varesine Blue|Wheels: 21-inch alloys|Delivery: Free, anywhere in Ireland",
-      images="https://images.unsplash.com/photo-1606664515524-ed2f786a0bd6?w=1400&q=80|https://images.unsplash.com/photo-1609521263047-f8f205293f24?w=1400&q=80"),
+      images="/static/prizes/range-rover.jpg"),
  dict(title="€100,000 Cash Instant Spin", category="cash", label="€100K", price=4.99, max_tickets=12000, max_per_user=100, hours=3*24+11,
       retail=100000, cash=None, desc="€100,000 tax-free cash paid by bank transfer, plus 179 instant cash prizes to be won the moment you buy.",
-      specs="Main prize: €100,000 tax-free|Paid by: bank transfer within 7 days|Instant wins: 179 cash prizes", images=""),
+      specs="Main prize: €100,000 tax-free|Paid by: bank transfer within 7 days|Instant wins: 179 cash prizes", images="/static/prizes/cash-100k.jpg"),
  dict(title="iPad Pro + AirPods Pro bundle", category="tech", label="iPad", price=1.49, max_tickets=3500, max_per_user=50, hours=11,
       retail=1650, cash=1200, desc="The latest 11-inch iPad Pro with Apple Pencil Pro and AirPods Pro. Brand new, sealed, with full Apple warranty.",
       specs="iPad Pro 11-inch, 256 GB, Wi-Fi|Apple Pencil Pro included|AirPods Pro (latest generation)|Full Apple warranty",
-      images="https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?w=1200&q=80"),
+      images="/static/prizes/ipad-airpods.jpg"),
  dict(title="Dyson V15 Detect vacuum", category="tech", label="DYSON", price=0.99, max_tickets=2000, max_per_user=50, hours=9,
       retail=749, cash=550, desc="Dyson's most powerful cordless vacuum, with laser dust detection.",
-      specs="Run time: up to 60 minutes|Laser dust detection|LCD particle counter|2-year warranty", images=""),
+      specs="Run time: up to 60 minutes|Laser dust detection|LCD particle counter|2-year warranty", images="/static/prizes/dyson-vacuum.jpg"),
  dict(title="€2,000 tax-free cash", category="cash", label="€2K", price=0.49, max_tickets=4000, max_per_user=100, hours=34,
-      retail=2000, cash=None, desc="€2,000 straight to your bank account.", specs="Paid by: bank transfer within 3 days", images=""),
+      retail=2000, cash=None, desc="€2,000 straight to your bank account.", specs="Paid by: bank transfer within 3 days", images="/static/prizes/cash-2k.jpg"),
  dict(title="Winter sun cruise for two", category="trips", label="CRUISE", price=2.99, max_tickets=2500, max_per_user=50, hours=30*24,
       retail=5000, cash=4000, desc="A 7-night Canary Islands cruise for two, with flights from Dublin and all meals included.",
-      specs="Duration: 7 nights|Flights: return from Dublin|Cabin: balcony|Board: full board", images=""),
+      specs="Duration: 7 nights|Flights: return from Dublin|Cabin: balcony|Board: full board", images="/static/prizes/cruise.jpg"),
  dict(title="BMW 1 Series for €1 · charity draw", category="cars", label="BMW", price=1.00, max_tickets=20000, max_per_user=200, hours=26,
       retail=38000, cash=30000, desc="A new BMW 118i M Sport. 20% of ticket sales go to Feed Our Homeless.",
-      specs="Engine: 1.5 petrol, 136 PS|Transmission: 7-speed automatic|Charity share: 20% of ticket sales", images=""),
+      specs="Engine: 1.5 petrol, 136 PS|Transmission: 7-speed automatic|Charity share: 20% of ticket sales", images="/static/prizes/bmw.jpg"),
  dict(title="€1,000 flight voucher", category="trips", label="FLIGHT", price=0.79, max_tickets=3000, max_per_user=50, hours=52,
-      retail=1000, cash=800, desc="€1,000 to spend on flights with any airline from an Irish airport.", specs="Valid: 12 months|Any airline, any destination", images=""),
+      retail=1000, cash=800, desc="€1,000 to spend on flights with any airline from an Irish airport.", specs="Valid: 12 months|Any airline, any destination", images="/static/prizes/flight.jpg"),
 ]
 
 def add_col(d, table, col, typ):
@@ -157,6 +157,10 @@ def init_db():
             d.execute("""UPDATE comps SET title=?,retail_value=?,cash_alt=?,description=?,specs=?,images=?,featured=?,max_per_user=?
                          WHERE id=?""", (s["title"],s["retail"],s["cash"],s["desc"],s["specs"],s["images"],s.get("featured",0),
                                          s["max_per_user"],r["id"]))
+    # use the bundled prize photos for the demo competitions unless an admin has set real ones
+    for i, s in enumerate(SEED, start=1):
+        d.execute("""UPDATE comps SET images=? WHERE id=? AND (images IS NULL OR images='' OR images LIKE 'https://images.unsplash%')""",
+                  (s["images"], i))
     if not d.execute("SELECT 1 FROM instant_wins").fetchone():
         demo = {1: [("€500 cash", 5), ("€50 cash", 40), ("10 free tickets", 100)],
                 2: [("€5,000 cash", 1), ("€1,000 cash", 3), ("€100 cash", 25), ("€20 cash", 150)],

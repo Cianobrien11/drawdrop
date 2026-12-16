@@ -214,3 +214,58 @@ footer{background:#0C031D;padding:36px 0 30px;margin-top:30px;font-size:14px;col
 
 .tag{display:inline-block;background:var(--gold);color:var(--navy);font-weight:800;font-size:13px;padding:5px 12px;border-radius:999px}
 .hero h1.center,.center h1{font-family:var(--display)}
+
+/* prize photography polish */
+.hero-img{box-shadow:0 30px 70px rgba(0,0,0,.55),0 0 0 1px rgba(255,214,10,.25),0 0 60px rgba(255,46,136,.35)}
+.hero-img img,.gallery .main img{transition:transform 6s ease-out}
+.hero-img:hover img{transform:scale(1.04)}
+.hero-img::after,.thumb::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(20,6,46,.55));pointer-events:none}
+.card{background:#1C0840;color:#fff;border:1px solid #34146E}
+.card .c-meta,.card .c-nums,.card .price-row small{color:#B8A9DE}.card .c-nums b{color:#fff}
+.card .bar{background:#34146E}
+.card:hover{box-shadow:0 18px 40px rgba(0,0,0,.5),0 0 0 1px var(--gold),0 0 30px rgba(255,214,10,.25)}
+.c-btn{background:var(--gold);color:var(--navy)}.card:hover .c-btn{background:var(--pink);color:#fff}
+.thumb img{transition:transform .4s ease-out}.card:hover .thumb img{transform:scale(1.06)}
+@media(prefers-reduced-motion:reduce){.hero-img img,.thumb img{transition:none}}
+
+/* ---------- Lottovibe-style hero ---------- */
+.vhero{position:relative;overflow:hidden;background:
+ radial-gradient(700px 520px at 78% 48%,rgba(255,46,136,.32),transparent 62%),
+ radial-gradient(600px 500px at 5% 95%,rgba(106,27,255,.35),transparent 60%),#0B0320;padding-bottom:34px}
+.vgrid{display:grid;grid-template-columns:1fr 1.15fr;gap:20px;align-items:center;min-height:600px;padding-top:30px}
+.vgrid>*{min-width:0}
+.vsteps{color:var(--gold);font-weight:700;font-size:17px;margin-bottom:6px}.vsteps span{opacity:.7;margin:0 4px}
+.vhero h1{font-family:var(--body);font-weight:800;font-size:clamp(42px,6.2vw,84px);line-height:.98;letter-spacing:-2px;margin:6px 0 18px}
+.vhero h1 em{font-style:normal;color:var(--gold);display:block;text-shadow:0 0 40px rgba(255,214,10,.45)}
+.vhero .lede{color:#D9CCF5;font-size:17px;max-width:520px;margin:0 0 22px}
+.vbtns{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+.vbtns .btn{border-radius:999px;padding:15px 28px}
+.vghost{display:inline-flex;align-items:center;gap:10px;border:2px solid var(--gold);color:#fff;text-decoration:none;font-weight:700;padding:12px 18px 12px 24px;border-radius:999px}
+.vghost i{font-style:normal;width:28px;height:28px;border-radius:50%;border:2px solid var(--gold);display:inline-flex;align-items:center;justify-content:center;font-size:11px;color:var(--gold)}
+.vclockwrap{background:rgba(255,255,255,.04);border:1px solid #2E0F63;border-radius:18px;padding:14px 16px;max-width:520px}
+.vclockwrap small{color:#B8A9DE;font-size:13px}
+.vstage{position:relative;display:block;aspect-ratio:1.25;text-decoration:none}
+.vring{position:absolute;left:50%;top:44%;width:72%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
+ border:6px solid var(--gold);box-shadow:0 0 40px var(--gold),0 0 90px rgba(255,214,10,.55),inset 0 0 40px rgba(255,214,10,.45);
+ clip-path:inset(0 0 42% 0)}
+.vring.r2{width:88%;border:2px solid rgba(255,46,136,.7);box-shadow:0 0 30px rgba(255,46,136,.7);opacity:.7;clip-path:inset(0 0 45% 0)}
+.vfloor{position:absolute;left:5%;right:5%;bottom:8%;height:22%;background:radial-gradient(closest-side,rgba(255,214,10,.35),rgba(255,46,136,.15) 55%,transparent);filter:blur(10px)}
+.vcar{position:absolute;left:50%;bottom:9%;width:96%;transform:translateX(-50%);filter:drop-shadow(0 30px 30px rgba(0,0,0,.7)) drop-shadow(0 0 25px rgba(255,46,136,.35))}
+.vcar.boxed{width:78%;border-radius:18px;bottom:14%}
+.vbig{position:absolute;right:0;top:2%;text-align:center;transform:rotate(-6deg);background:rgba(11,3,32,.7);border:2px solid var(--gold);border-radius:16px;padding:10px 16px;box-shadow:0 0 30px rgba(255,214,10,.4)}
+.vbig small{display:block;font-weight:800;font-size:12px;letter-spacing:1px}
+.vbig b{display:block;font-family:var(--display);font-size:clamp(28px,3.4vw,44px);line-height:.9;color:var(--gold);text-shadow:0 0 20px rgba(255,214,10,.6)}
+.vbig span{display:inline-block;margin-top:6px;font-size:11px;font-weight:700;border:1px solid #fff;border-radius:6px;padding:2px 7px}
+.vvalue{position:absolute;left:2%;top:8%;background:rgba(11,3,32,.75);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:10px 14px;font-size:13px;color:#D9CCF5}
+.vvalue b{display:block;font-family:var(--display);font-size:22px;color:#fff}
+.vvideo{position:absolute;left:4%;bottom:2%;display:flex;align-items:center;gap:10px;background:rgba(11,3,32,.8);border:1px solid var(--gold);border-radius:999px;padding:6px 16px 6px 6px;font-size:13px;font-weight:700;color:#fff;cursor:pointer}
+.vvideo i{font-style:normal;width:32px;height:32px;border-radius:50%;background:var(--gold);color:var(--navy);display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.vtrust{display:grid;grid-template-columns:repeat(4,1fr);gap:0;background:rgba(255,255,255,.035);border:1px solid #2E0F63;border-radius:20px;margin-top:22px}
+.vtrust>div{display:grid;grid-template-columns:auto 1fr;column-gap:12px;padding:18px;border-right:1px solid #2E0F63;align-items:center}
+.vtrust>div:last-child{border-right:0}
+.vtrust i{font-style:normal;grid-row:span 2;width:46px;height:46px;border-radius:50%;border:2px solid var(--gold);display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 0 16px rgba(255,214,10,.3)}
+.vtrust b{font-size:16px}.vtrust span{font-size:13px;color:#B8A9DE}
+@media(max-width:960px){.vgrid{grid-template-columns:1fr;min-height:0}.vstage{order:-1;max-width:620px;margin:0 auto;width:100%}
+ .vtrust{grid-template-columns:1fr 1fr}.vtrust>div:nth-child(2){border-right:0}.vtrust>div:nth-child(-n+2){border-bottom:1px solid #2E0F63}}
+@media(max-width:520px){.vtrust{grid-template-columns:1fr}.vtrust>div{border-right:0;border-bottom:1px solid #2E0F63}.vbig{transform:rotate(-6deg) scale(.8);transform-origin:top right}}
+@media(prefers-reduced-motion:no-preference){.vring{animation:pulse 3.2s ease-in-out infinite}@keyframes pulse{50%{box-shadow:0 0 60px var(--gold),0 0 130px rgba(255,214,10,.6),inset 0 0 50px rgba(255,214,10,.5)}}}

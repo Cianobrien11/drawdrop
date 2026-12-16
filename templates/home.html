@@ -1,30 +1,33 @@
 {% extends "base.html" %}{% from "_macros.html" import card %}{% block body %}
 {% if featured %}{% set c = featured %}
-<section class="hero"><div class="wrap hero-grid">
-  <a href="/comp/{{ c.id }}" class="hero-img" style="--g1:{{c.grad[0]}};--g2:{{c.grad[1]}}">
-    {% if c.image_list %}<img src="{{ c.image_list[0] }}" alt="{{ c.title }}">{% else %}<div class="ph">{{ c.label }}</div>{% endif %}
-    <span class="ribbon">Featured draw</span>
-    {% if c.retail_value %}<div class="value-tag">Retail value<b>{{ c.retail_value|money }}</b></div>{% endif %}
-  </a>
-  <div>
-    <h1>{{ c.title }}</h1>
-    <p class="lede">{{ c.description }}</p>
-    <div class="entry-box">
-      <div style="font-size:13px;color:#B8A9DE">Entries close {{ c.ends_at|dt }}</div>
-      <div class="clock" data-end="{{ c.ends_ms }}"></div>
-      <div class="facts">
-        <div><small>Ticket price</small><b>{{ c.price|money(2) }}</b></div>
-        <div><small>Tickets left</small><b>{{ c.left|num }}</b></div>
-        <div><small>Max per person</small><b>{{ c.max_per_user|num }}</b></div>
-      </div>
-      <div class="bar"><i style="width:{{ c.pct }}%"></i></div>
-      <div class="sold-row"><span>{{ c.sold|num }} sold · {{ c.pct }}%</span><span>{{ c.max_tickets|num }} total</span></div>
-      <a class="btn block" href="/comp/{{ c.id }}">Enter competition · {{ c.price|money(2) }}</a>
-      <p class="odds">Only {{ c.max_tickets|num }} entries can ever be sold, so 1 ticket has at worst a 1 in {{ c.max_tickets|num }} chance.
-      {% if c.cash_alt %}Cash alternative: {{ c.cash_alt|money }}.{% endif %}{% if fiw %} Plus {{ c.iw_left|num }} instant wins.{% endif %}</p>
+<section class="vhero"><div class="wrap vgrid">
+  <div class="vcopy">
+    <div class="vsteps">Enter <span>→</span> Draw <span>→</span> Win</div>
+    <h1>Could you be our next <em>winner?</em></h1>
+    <p class="lede">{{ c.title }}. {{ c.max_tickets|num }} tickets at {{ c.price|money(2) }}, max {{ c.max_per_user|num }} each. Entries close {{ c.ends_at|dt }}.</p>
+    <div class="vbtns">
+      <a class="btn" href="/comp/{{ c.id }}">Enter now · {{ c.price|money(2) }}</a>
+      <a class="vghost" href="/how-it-works">How it works <i>▶</i></a>
     </div>
+    <div class="vclockwrap"><small>Draw closes in</small><div class="clock" data-end="{{ c.ends_ms }}"></div>
+      <div class="bar"><i style="width:{{ c.pct }}%"></i></div>
+      <div class="sold-row"><span>{{ c.sold|num }} sold · {{ c.pct }}%</span><span>{{ c.left|num }} left</span></div></div>
   </div>
-</div></section>{% endif %}
+  <a class="vstage" href="/comp/{{ c.id }}" aria-label="{{ c.title }}">
+    <div class="vring"></div><div class="vring r2"></div><div class="vfloor"></div>
+    {% if c.id == 1 %}<img class="vcar" src="{{ url_for('static', filename='prizes/range-rover-cutout.png') }}" alt="{{ c.title }}">
+    {% elif c.image_list %}<img class="vcar boxed" src="{{ c.image_list[0] }}" alt="{{ c.title }}">{% endif %}
+    <div class="vbig"><small>THIS WEEK'S</small><b>BIG<br>WIN</b><span>{% if c.cash_alt %}or {{ c.cash_alt|money }} cash{% else %}Be the next{% endif %}</span></div>
+    {% if c.retail_value %}<div class="vvalue">Worth <b>{{ c.retail_value|money }}</b></div>{% endif %}
+    <span class="vvideo" onclick="event.preventDefault();location.href='/draws'"><i>▶</i>Watch the last live draw</span>
+  </a>
+</div>
+<div class="wrap"><div class="vtrust">
+  <div><i>🛡</i><b>Fixed entries</b><span>{{ c.max_tickets|num }} max, so odds are shown up front</span></div>
+  <div><i>🏆</i><b>{{ stats.live }} prizes live</b><span>Cars, cash, tech and trips</span></div>
+  <div><i>⚡</i><b>{{ stats.iw_left|num }} instant wins</b><span>Fixed before sales open</span></div>
+  <div><i>🎥</i><b>Live, checkable draws</b><span>Re-run any result yourself</span></div>
+</div></div></section>{% endif %}
 <div class="strip"><div class="wrap">
   <span><b>{{ stats.live }}</b> competitions open</span><span><b>{{ stats.iw_left|num }}</b> instant prizes still to win</span>
   <span><b>{{ stats.draws }}</b> draws completed</span><span>Every draw streamed live and verifiable</span>
