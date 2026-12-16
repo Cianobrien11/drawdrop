@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block body %}<div class="wrap"><div class="light" style="max-width:760px;margin:34px auto">
+<h2>Verify: {{ c.title }}</h2>
+<table class="specs"><tr><td>Drawn</td><td>{{ c.drawn_at|dt }}</td></tr><tr><td>Entries in the draw</td><td>{{ entries|num }}</td></tr>
+<tr><td>Published random seed</td><td style="font-family:monospace;word-break:break-all">{{ c.seed }}</td></tr>
+<tr><td>Winning ticket announced</td><td><b>#{{ c.winner_ticket }}</b></td></tr>
+<tr><td>Re-run just now</td><td>{% if check == c.winner_ticket %}<span class="won">#{{ check }}: matches ✓</span>{% else %}#{{ check }}: does not match{% endif %}</td></tr></table>
+<h3>Check it yourself</h3><p>Sort every sold ticket number from lowest to highest, then run this in Python:</p>
+<pre style="background:var(--paper);padding:12px;border-radius:8px;overflow-x:auto">import random
+random.Random("{{ c.seed }}").choice(sorted_ticket_numbers)</pre>
+<p class="fine">Before launch the full list of sold ticket numbers would be published as a download, and the seed committed before the draw (for example by publishing its hash), so the result can't be changed afterwards.</p>
+</div></div>{% endblock %}

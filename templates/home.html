@@ -1,32 +1,47 @@
-{% extends "base.html" %}{% block body %}
-{% if featured %}<section class="hero"><div class="wrap hero-grid">
-  <div><span class="tag">Featured draw</span><h1>{{ featured.title }}</h1>
-  <p>{{ featured.max_tickets|int }} tickets max at €{{ '%.2f'|format(featured.price) }} each, so you know your odds before you enter.</p></div>
-  <div class="panel"><div style="font-size:14px;opacity:.8">Draw closes in</div>
-    <div class="clock" id="heroClock" data-end="{{ featured.ends_ms }}"></div>
-    <div class="bar"><i style="width:{{ featured.pct }}%"></i></div>
-    <div class="meta"><span>{{ featured.pct }}% sold</span><span>{{ featured.sold }} / {{ featured.max_tickets }}</span></div>
-    <a class="btn" style="text-align:center;text-decoration:none" href="/comp/{{ featured.id }}">Enter now · €{{ '%.2f'|format(featured.price) }}</a></div>
+{% extends "base.html" %}{% from "_macros.html" import card %}{% block body %}
+{% if featured %}{% set c = featured %}
+<section class="hero"><div class="wrap hero-grid">
+  <a href="/comp/{{ c.id }}" class="hero-img" style="--g1:{{c.grad[0]}};--g2:{{c.grad[1]}}">
+    {% if c.image_list %}<img src="{{ c.image_list[0] }}" alt="{{ c.title }}">{% else %}<div class="ph">{{ c.label }}</div>{% endif %}
+    <span class="ribbon">Featured draw</span>
+    {% if c.retail_value %}<div class="value-tag">Retail value<b>{{ c.retail_value|money }}</b></div>{% endif %}
+  </a>
+  <div>
+    <h1>{{ c.title }}</h1>
+    <p class="lede">{{ c.description }}</p>
+    <div class="entry-box">
+      <div style="font-size:13px;color:#B8A9DE">Entries close {{ c.ends_at|dt }}</div>
+      <div class="clock" data-end="{{ c.ends_ms }}"></div>
+      <div class="facts">
+        <div><small>Ticket price</small><b>{{ c.price|money(2) }}</b></div>
+        <div><small>Tickets left</small><b>{{ c.left|num }}</b></div>
+        <div><small>Max per person</small><b>{{ c.max_per_user|num }}</b></div>
+      </div>
+      <div class="bar"><i style="width:{{ c.pct }}%"></i></div>
+      <div class="sold-row"><span>{{ c.sold|num }} sold · {{ c.pct }}%</span><span>{{ c.max_tickets|num }} total</span></div>
+      <a class="btn block" href="/comp/{{ c.id }}">Enter competition · {{ c.price|money(2) }}</a>
+      <p class="odds">Only {{ c.max_tickets|num }} entries can ever be sold, so 1 ticket has at worst a 1 in {{ c.max_tickets|num }} chance.
+      {% if c.cash_alt %}Cash alternative: {{ c.cash_alt|money }}.{% endif %}{% if fiw %} Plus {{ c.iw_left|num }} instant wins.{% endif %}</p>
+    </div>
+  </div>
 </div></section>{% endif %}
-{% if iw_feed %}<div class="ticker"><div class="ticker-track">{% for w in iw_feed %}<span>⚡ {{ w.name }} won {{ w.prize }} on {{ w.title }}</span>{% endfor %}{% for w in iw_feed %}<span>⚡ {{ w.name }} won {{ w.prize }} on {{ w.title }}</span>{% endfor %}</div></div>{% endif %}
-<section class="list" id="comps"><div class="wrap">
-  <div class="head"><h2>Live competitions</h2><div class="tabs">
-  {% for k,l in [('all','All'),('cash','Cash'),('tech','Tech'),('cars','Cars'),('trips','Trips')] %}
-    <a href="/?f={{k}}#comps" style="text-decoration:none"><button class="{{ 'on' if f==k }}">{{l}}</button></a>{% endfor %}</div></div>
-  <div class="grid">{% for c in comps %}{% set gr = grads[c.id % grads|length] %}
-    <div class="card"><div class="thumb {{ '' if c.open else 'sold' }}" style="--g1:{{gr[0]}};--g2:{{gr[1]}}"><span class="when">{{ c.when }}</span>{% if c.iw_total %}<span class="iw-badge">⚡ {{ c.iw_left }} instant wins left</span>{% endif %}{{ c.label }}</div>
-    <div class="body"><h3>{{ c.title }}</h3>
-    <div class="row"><span class="price">€{{ '%.2f'|format(c.price) }}</span><span>{{ c.pct }}% sold</span></div>
-    <div class="bar"><i style="width:{{ c.pct }}%"></i></div>
-    <div class="row"><span>{{ c.left }} left</span><span>of {{ c.max_tickets }}</span></div>
-    {% if c.open %}<a href="/comp/{{ c.id }}"><button style="width:100%">Enter now</button></a>{% else %}<button disabled>{{ c.when }}</button>{% endif %}
-    </div></div>{% else %}<p style="color:#fff">No competitions in this category.</p>{% endfor %}</div>
-</div></section>
-<section class="how" id="winners"><div class="wrap"><div class="head"><h2>Recent winners</h2></div>
-  <div class="steps">{% for w in winners %}<div><h4>{{ w.name }}</h4><p>Won {{ w.title }} with ticket #{{ w.winner_ticket }}</p></div>
-  {% else %}<p>No draws yet. The admin can run one from the Admin page.</p>{% endfor %}</div></div></section>
-<script>
-const el=document.getElementById('heroClock');
-if(el){const end=+el.dataset.end;const t=()=>{let ms=Math.max(0,end-Date.now());const v=[ms/864e5,ms%864e5/36e5,ms%36e5/6e4,ms%6e4/1e3].map(Math.floor);
-el.innerHTML=['Days','Hours','Mins','Secs'].map((l,i)=>`<div><b>${String(v[i]).padStart(2,'0')}</b><small>${l}</small></div>`).join('')};t();setInterval(t,1000)}
-</script>{% endblock %}
+<div class="strip"><div class="wrap">
+  <span><b>{{ stats.live }}</b> competitions open</span><span><b>{{ stats.iw_left|num }}</b> instant prizes still to win</span>
+  <span><b>{{ stats.draws }}</b> draws completed</span><span>Every draw streamed live and verifiable</span>
+</div></div>
+{% if feed %}<div class="ticker"><div class="ticker-track">{% for _ in range(2) %}{% for w in feed %}<span>⚡ {{ w.name }} won {{ w.prize }} · {{ w.title }}</span>{% endfor %}{% endfor %}</div></div>{% endif %}
+{% if ending %}<section class="block"><div class="wrap">
+  <div class="sec-head"><div><h2>Last chance: closing soonest</h2><p>These draws close first.</p></div><a href="/competitions?sort=ending">See all →</a></div>
+  <div class="grid">{% for c in ending %}{{ card(c) }}{% endfor %}</div></div></section>{% endif %}
+{% if rest %}<section class="block" style="padding-top:0"><div class="wrap">
+  <div class="sec-head"><div><h2>More prizes to win</h2><p>Cars, cash, tech and trips.</p></div><a href="/competitions">Browse &amp; filter →</a></div>
+  <div class="grid">{% for c in rest %}{{ card(c) }}{% endfor %}</div></div></section>{% endif %}
+<section class="block" style="padding-top:0"><div class="wrap">
+  <div class="sec-head"><h2>How a DrawDrop competition works</h2><a href="/how-it-works">Full rules →</a></div>
+  <div class="how-steps">
+    <div><h3>1. Choose your entries</h3><p>Every competition shows its fixed ticket cap and per-person limit before you buy.</p></div>
+    <div><h3>2. Answer the question</h3><p>Answer the skill question correctly to enter. A free postal entry route is available.</p></div>
+    <div><h3>3. See instant wins</h3><p>Some ticket numbers hide prizes, fixed before sales open. Spin to reveal yours.</p></div>
+    <div><h3>4. Watch the draw</h3><p>A random number generator picks the winner live, and anyone can re-check the result.</p></div>
+  </div></div></section>
+{% endblock %}

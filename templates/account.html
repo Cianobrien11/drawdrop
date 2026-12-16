@@ -1,0 +1,67 @@
+{% extends "base.html" %}{% block title %}My account · DrawDrop{% endblock %}{% block body %}
+<div class="wrap">
+<div class="acc-head"><h1>Hi {{ user.first_name or user.name }}</h1>
+{% if not user.email_verified %}<div class="flash" style="background:var(--pink);color:#fff">Your email isn't verified yet, so you can't enter competitions. <a href="/resend-verification">Resend the link</a></div>{% endif %}</div>
+<div class="cards3">
+  <div class="stat"><small>Live entries</small><b>{{ live|sum(attribute='n')|num }}</b><small>in {{ live|length }} competition{{ '' if live|length==1 else 's' }}</small></div>
+  <div class="stat"><small>Prizes won</small><b>{{ (iws|length + main_wins|length)|num }}</b><small>instant and main draws</small></div>
+  <div class="stat"><small>Spent this month</small><b>{{ spent|money(2) }}</b><small>{% if user.monthly_limit %}of your {{ user.monthly_limit|money }} limit{% else %}no limit set{% endif %}</small></div>
+</div>
+<div class="tabs">{% for k,l in [('tickets','My tickets'),('wins','My wins'),('orders','Order history'),('safety','Account & safety')] %}<a href="?tab={{k}}" class="{{ 'on' if tab==k }}">{{l}}</a>{% endfor %}</div>
+
+{% if tab=='tickets' %}
+<div class="wallet">
+{% for t in tickets %}{% set gr = grads[t.id % grads|length] %}
+<div class="ticket"><div class="sw" style="--g1:{{gr[0]}};--g2:{{gr[1]}}">🎟</div>
+  <div><h3><a href="/comp/{{ t.id }}">{{ t.title }}</a></h3>
+  <div class="m">{% if t.status=='drawn' %}{% if t.winner_user==user.id %}<span class="won">You won with ticket #{{ t.winner_ticket }}!</span>{% else %}Drawn · winning ticket #{{ t.winner_ticket }}{% endif %}{% else %}Draw {{ t.ends_at|dt }}{% endif %}</div>
+  <div class="nums">{% for n in t.numlist[:60] %}<span class="{{ 'w' if n==t.winner_ticket }}">#{{ n }}</span>{% endfor %}{% if t.numlist|length > 60 %}<span>+{{ t.numlist|length - 60 }} more</span>{% endif %}</div></div>
+  <div class="count"><b>{{ t.n }}</b><span class="m">entr{{ 'y' if t.n==1 else 'ies' }}</span></div></div>
+{% else %}<div class="empty">You haven't entered any competitions yet. <a href="/competitions" style="color:var(--gold)">Browse prizes</a></div>{% endfor %}
+</div>
+
+{% elif tab=='wins' %}
+<div class="light"><h2>My wins</h2>
+{% if main_wins or iws %}<table class="t"><tr><th>Prize</th><th>Competition</th><th>Type</th><th>Ticket</th><th>Date</th><th>Status</th></tr>
+{% for w in main_wins %}<tr><td class="won">{{ w.title }}</td><td>{{ w.title }}</td><td>Main draw</td><td class="n">#{{ w.winner_ticket }}</td><td>{{ w.drawn_at[:10] }}</td><td>We'll contact you to arrange delivery</td></tr>{% endfor %}
+{% for w in iws %}<tr><td class="won">{{ w.prize }}</td><td>{{ w.title }}</td><td>Instant win</td><td class="n">#{{ w.number }}</td><td>{{ w.won_at[:10] }}</td><td>Pending payout (demo)</td></tr>{% endfor %}
+</table>{% else %}<p>No wins yet. Instant wins show here the moment you hit one.</p>{% endif %}</div>
+
+{% elif tab=='orders' %}
+<div class="light"><h2>Order history</h2>
+{% if orders %}<table class="t"><tr><th>Order</th><th>Date</th><th>Competition</th><th style="text-align:right">Entries</th><th style="text-align:right">Total</th><th>Payment</th></tr>
+{% for o in orders %}<tr><td>DD-{{ '%05d'|format(o.id) }}</td><td>{{ o.created[:16].replace('T',' ') }}</td><td>{{ o.title }}</td><td class="n">{{ o.qty }}</td><td class="n">{{ o.total|money(2) }}</td><td>{{ o.status }}</td></tr>{% endfor %}
+</table><p class="fine">Receipts and refunds will appear here once payments are connected.</p>{% else %}<p>No orders yet.</p>{% endif %}</div>
+
+{% else %}
+<div class="light"><h2>Your details</h2>
+<form method="post"><input type="hidden" name="action" value="profile">
+<div class="two"><div><label>Name</label><input value="{{ user.name }}" disabled></div><div><label>Email</label><input value="{{ user.email }}" disabled></div></div>
+<div class="two" style="margin-top:10px"><div><label>Date of birth</label><input type="date" name="dob" value="{{ user.dob or '' }}" {{ 'disabled' if user.dob }}></div>
+<div><label>County</label><select name="county">{% for c in counties %}<option {{ 'selected' if user.county==c }}>{{c}}</option>{% endfor %}</select></div></div>
+<p style="margin:12px 0 4px">Email: {% if user.email_verified %}<span class="won">verified</span>{% else %}not verified · <a href="/resend-verification">resend link</a>{% endif %}<br>
+ID check: <b>not done yet</b>. Before launch this would use an identity provider (for example Onfido or Veriff), required before any prize is paid.</p>
+<label class="check" style="margin-top:10px"><input type="checkbox" name="publish" {{ 'checked' if user.publish_consent }}> Show my first name and county if I win</label>
+<label class="check"><input type="checkbox" name="marketing" {{ 'checked' if user.marketing }}> Email me about new competitions</label>
+<button class="btn" style="margin-top:12px">Save details</button></form></div>
+
+<div class="light"><h2>Monthly spend limit</h2>
+<p>You've spent <b>{{ spent|money(2) }}</b> this month. You can lower your limit at any time and it applies straight away. Raising or removing it takes 24 hours, via support.</p>
+<form method="post" style="display:flex;gap:10px;flex-wrap:wrap"><input type="hidden" name="action" value="limit">
+<input name="monthly_limit" type="number" min="1" step="1" placeholder="e.g. 50" value="{{ '%d'|format(user.monthly_limit) if user.monthly_limit else '' }}" style="max-width:200px">
+<button class="btn pink">Save limit</button></form></div>
+
+<div class="light"><h2>Take a break</h2>
+<p>Pause your account and you won't be able to enter any competition until the date passes. This can't be reversed early.</p>
+{% if user.excluded_until and user.excluded_until > '' %}<p class="warn">Paused until {{ user.excluded_until[:10] }}</p>{% endif %}
+<form method="post" onsubmit="return confirm('Pause your account? This cannot be undone early.')" style="display:flex;gap:10px;flex-wrap:wrap"><input type="hidden" name="action" value="exclude">
+<select name="days" style="max-width:220px"><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option><option value="180">6 months</option><option value="365">1 year</option></select>
+<button class="btn pink">Pause my account</button></form></div>
+
+<div class="light"><h2>Security</h2>
+<form method="post"><input type="hidden" name="action" value="password">
+<div class="two"><div><label>Current password</label><input type="password" name="current" required></div><div><label>New password</label><input type="password" name="new" required></div></div>
+<button class="btn" style="margin-top:12px">Change password</button></form>
+<p style="margin-top:14px"><a href="/logout">Log out</a></p></div>
+{% endif %}
+</div>{% endblock %}

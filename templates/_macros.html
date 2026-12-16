@@ -1,0 +1,17 @@
+{% macro card(c) %}<a class="card" href="/comp/{{ c.id }}">
+  <div class="thumb {{ '' if c.open else 'off' }}" style="--g1:{{c.grad[0]}};--g2:{{c.grad[1]}}">
+    <span class="badge {{ 'hot' if c.when in ['Draw tonight','Ending soon'] }}">{{ c.when }}</span>
+    {% if c.iw_left %}<span class="iw-badge">⚡ {{ c.iw_left|num }} instant wins</span>{% endif %}
+    {% if c.image_list %}<img src="{{ c.image_list[0] }}" alt="{{ c.title }}" loading="lazy">{% else %}{{ c.label }}{% endif %}
+  </div>
+  <div class="c-body">
+    <h3>{{ c.title }}</h3>
+    {% if c.retail_value %}<div class="c-meta">Worth {{ c.retail_value|money }}{% if c.cash_alt %} · or {{ c.cash_alt|money }} cash{% endif %}</div>{% endif %}
+    <div class="price-row"><b>{{ c.price|money(2) }}</b><small>PER TICKET</small></div>
+    <div>
+      <div class="c-nums"><span>Tickets sold</span><b>{{ c.sold|num }} / {{ c.max_tickets|num }}</b></div>
+      <div class="bar" style="margin:7px 0"><i style="width:{{ c.pct }}%"></i></div>
+      <div class="c-nums"><span>{{ c.pct }}% sold</span><span>{{ c.left|num }} remaining</span></div>
+    </div>
+    <div class="c-btn">{{ 'View competition' if c.open else c.when }}</div>
+  </div></a>{% endmacro %}

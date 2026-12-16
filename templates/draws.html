@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Live draw centre · DrawDrop{% endblock %}{% block body %}
+<section class="block"><div class="wrap">
+  <div class="sec-head"><div><h2>Live draw centre</h2><p>Every draw time, every result, and a way to check each one yourself.</p></div></div>
+  <div class="light"><h2>Upcoming draws</h2><table class="t"><tr><th>Competition</th><th>Draw time</th><th style="text-align:right">Sold</th><th>Status</th><th></th></tr>
+  {% for c in upcoming %}<tr><td>{{ c.title }}</td><td>{{ c.ends_at|dt }}</td><td class="n">{{ c.sold|num }} / {{ c.max_tickets|num }}</td><td>{{ c.when }}</td><td><a href="/comp/{{ c.id }}">View</a></td></tr>
+  {% else %}<tr><td colspan="5">No upcoming draws.</td></tr>{% endfor %}</table>
+  <p class="fine">Draws are streamed live straight after entries close. A stream link will be added here before launch.</p></div>
+  <div class="light"><h2>Past draws archive</h2><table class="t"><tr><th>Competition</th><th>Drawn</th><th style="text-align:right">Entries</th><th style="text-align:right">Winning ticket</th><th>Winner</th><th></th></tr>
+  {% for c in done %}<tr><td>{{ c.title }}</td><td>{{ c.drawn_at|dt }}</td><td class="n">{{ c.sold|num }}</td><td class="n">#{{ c.winner_ticket }}</td><td>{{ c.public_winner }}</td><td><a href="/draws/{{ c.id }}/verify">Verify</a></td></tr>
+  {% else %}<tr><td colspan="6">No draws completed yet.</td></tr>{% endfor %}</table></div>
+</div></section>{% endblock %}

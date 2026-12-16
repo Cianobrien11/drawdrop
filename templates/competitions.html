@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% from "_macros.html" import card %}{% block title %}Competitions · DrawDrop{% endblock %}{% block body %}
+<section class="block"><div class="wrap">
+  <div class="sec-head"><div><h2>All competitions</h2><p>{{ comps|length }} match your filters.</p></div></div>
+  <form class="filters" method="get">
+    <input name="q" placeholder="Search prizes…" value="{{ a.get('q','') }}">
+    <select name="cat" onchange="this.form.submit()">{% for k,l in [('all','All categories'),('cars','Cars'),('cash','Cash'),('tech','Tech'),('trips','Trips')] %}<option value="{{k}}" {{ 'selected' if a.get('cat','all')==k }}>{{l}}</option>{% endfor %}</select>
+    <select name="maxp" onchange="this.form.submit()">{% for k,l in [('','Any price'),('0.5','Up to €0.50'),('1','Up to €1'),('2','Up to €2'),('5','Up to €5')] %}<option value="{{k}}" {{ 'selected' if a.get('maxp','')==k }}>{{l}}</option>{% endfor %}</select>
+    <select name="closing" onchange="this.form.submit()">{% for k,l in [('any','Any closing date'),('today','Closes in 24h'),('week','Closes this week')] %}<option value="{{k}}" {{ 'selected' if a.get('closing','any')==k }}>{{l}}</option>{% endfor %}</select>
+    <select name="status" onchange="this.form.submit()">{% for k,l in [('live','Open now'),('ending','Ending soon'),('soldout','Sold out'),('drawn','Drawn'),('all','All statuses')] %}<option value="{{k}}" {{ 'selected' if a.get('status','live')==k }}>{{l}}</option>{% endfor %}</select>
+    <select name="sort" onchange="this.form.submit()">{% for k,l in [('ending','Closing soonest'),('price','Lowest price'),('value','Highest value'),('sold','Most sold')] %}<option value="{{k}}" {{ 'selected' if a.get('sort','ending')==k }}>Sort: {{l}}</option>{% endfor %}</select>
+  </form>
+  {% if comps %}<div class="grid">{% for c in comps %}{{ card(c) }}{% endfor %}</div>
+  {% else %}<div class="empty">No competitions match. <a href="/competitions" style="color:var(--gold)">Clear filters</a></div>{% endif %}
+</div></section>{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Winners · DrawDrop{% endblock %}{% block body %}
+<section class="block"><div class="wrap">
+  <div class="sec-head"><div><h2>Our winners</h2><p>Real winners only. We show a first name and county only when the winner agrees.</p></div><a href="/draws">Past draws archive →</a></div>
+  {% if winners %}<div class="wgrid">{% for w in winners %}{% set c = w.c %}
+  <div class="wcard"><div class="ph" style="--g1:{{c.grad[0]}};--g2:{{c.grad[1]}}">{% if c.winner_photo %}<img src="{{ c.winner_photo }}" alt="">{% elif c.image_list %}<img src="{{ c.image_list[0] }}" alt="">{% else %}{{ c.label }}{% endif %}</div>
+  <div class="b"><h3>{{ w.name }}</h3><p>Won <b style="color:var(--ink)">{{ c.title }}</b></p><p>Drawn {{ c.drawn_at|dt }}</p>
+  <span class="tk">Winning ticket #{{ c.winner_ticket }}</span> <a href="/draws/{{ c.id }}/verify" style="font-size:13px;margin-left:6px">Verify draw</a></div></div>{% endfor %}</div>
+  {% else %}<div class="empty"><b>No main draws have been completed yet.</b><br>Winners will appear here after each live draw, with their consent.</div>{% endif %}
+</div></section>
+<section class="block" style="padding-top:0"><div class="wrap">
+  <div class="sec-head"><h2>Latest instant wins</h2></div>
+  {% if iws %}<div class="light"><table class="t"><tr><th>Winner</th><th>Prize</th><th>Competition</th><th style="text-align:right">Ticket</th><th>When</th></tr>
+  {% for w in iws %}<tr><td>{{ w.name }}</td><td class="won">{{ w.prize }}</td><td>{{ w.title }}</td><td class="n">#{{ w.number }}</td><td>{{ w.won_at|dt }}</td></tr>{% endfor %}</table></div>
+  {% else %}<div class="empty">No instant wins yet.</div>{% endif %}
+</div></section>{% endblock %}

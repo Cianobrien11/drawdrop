@@ -1,9 +1,35 @@
-{% extends "base.html" %}{% block body %}<form class="form" method="post">
-<h2>{{ 'Create account' if mode=='register' else 'Log in' }}</h2>
-{% if mode=='register' %}<label>Name</label><input name="name" required>{% endif %}
+{% extends "base.html" %}{% block body %}
+<form class="form" method="post" novalidate>
+{% if mode=='register' %}<h1>Create your account</h1><p class="sub">Takes a minute. You must be 18 or over.</p>
+{% elif mode=='login' %}<h1>Welcome back</h1><p class="sub">Log in to see your tickets and enter draws.</p>
+{% elif mode=='forgot' %}<h1>Reset your password</h1><p class="sub">We'll email you a link that works for 1 hour.</p>
+{% else %}<h1>Choose a new password</h1><p class="sub">At least 8 characters, mixing letters and numbers.</p>{% endif %}
+{% if errors %}<div class="errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+
+{% if mode=='register' %}
+<div class="two"><div><label>First name</label><input name="first_name" value="{{ f.get('first_name','') }}" autocomplete="given-name" required></div>
+<div><label>Last name</label><input name="last_name" value="{{ f.get('last_name','') }}" autocomplete="family-name" required></div></div>
+<label>Email</label><input name="email" type="email" value="{{ f.get('email','') }}" autocomplete="email" required>
+<div class="two"><div><label>Date of birth</label><input name="dob" type="date" value="{{ f.get('dob','') }}" required></div>
+<div><label>County</label><select name="county" required><option value="">Choose…</option>{% for c in counties %}<option {{ 'selected' if f.get('county')==c }}>{{c}}</option>{% endfor %}</select></div></div>
+<label>Password</label><input name="password" type="password" autocomplete="new-password" required>
+<label>Confirm password</label><input name="password2" type="password" autocomplete="new-password" required>
+<label class="check"><input type="checkbox" name="terms" {{ 'checked' if f.get('terms') }}> I'm 18 or over and accept the terms and privacy policy. I understand ID checks may be needed before a prize is paid.</label>
+<label class="check"><input type="checkbox" name="publish" {{ 'checked' if f.get('publish') }}> If I win, DrawDrop may show my first name and county on the Winners page. (Optional, and you can change it later.)</label>
+<label class="check"><input type="checkbox" name="marketing" {{ 'checked' if f.get('marketing') }}> Email me about new competitions. (Optional)</label>
+<button class="btn block">Create account</button>
+<p class="alt">Already have an account? <a href="/login">Log in</a></p>
+{% elif mode=='login' %}
+<label>Email</label><input name="email" type="email" value="{{ f.get('email','') }}" autocomplete="email" required>
+<label>Password</label><input name="password" type="password" autocomplete="current-password" required>
+<button class="btn block">Log in</button>
+<p class="alt"><a href="/forgot">Forgotten your password?</a> · <a href="/register">Create an account</a></p>
+{% elif mode=='forgot' %}
 <label>Email</label><input name="email" type="email" required>
-<label>Password</label><input name="password" type="password" required>
-{% if mode=='register' %}<label style="font-weight:400"><input type="checkbox" name="age" style="width:auto"> I am 18 or over</label>{% endif %}
-<button class="btn">{{ 'Sign up' if mode=='register' else 'Log in' }}</button>
-<p style="font-size:14px">{% if mode=='register' %}Have an account? <a href="/login">Log in</a>{% else %}New here? <a href="/register">Sign up</a>{% endif %}</p>
+<button class="btn block">Send reset link</button><p class="alt"><a href="/login">Back to log in</a></p>
+{% else %}
+<label>New password</label><input name="password" type="password" required>
+<label>Confirm new password</label><input name="password2" type="password" required>
+<button class="btn block">Save new password</button>
+{% endif %}
 </form>{% endblock %}
