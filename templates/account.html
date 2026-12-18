@@ -23,14 +23,14 @@
 {% elif tab=='wins' %}
 <div class="light"><h2>My wins</h2>
 {% if main_wins or iws %}<table class="t"><tr><th>Prize</th><th>Competition</th><th>Type</th><th>Ticket</th><th>Date</th><th>Status</th></tr>
-{% for w in main_wins %}<tr><td class="won">{{ w.title }}</td><td>{{ w.title }}</td><td>Main draw</td><td class="n">#{{ w.winner_ticket }}</td><td>{{ w.drawn_at[:10] }}</td><td>We'll contact you to arrange delivery</td></tr>{% endfor %}
-{% for w in iws %}<tr><td class="won">{{ w.prize }}</td><td>{{ w.title }}</td><td>Instant win</td><td class="n">#{{ w.number }}</td><td>{{ w.won_at[:10] }}</td><td>Pending payout (demo)</td></tr>{% endfor %}
+{% for w in main_wins %}<tr><td class="won">{{ w.title }}</td><td>{{ w.title }}</td><td>Main draw</td><td class="n">#{{ w.winner_ticket }}</td><td>{{ w.drawn_at|dd }}</td><td>We'll contact you to arrange delivery</td></tr>{% endfor %}
+{% for w in iws %}<tr><td class="won">{{ w.prize }}</td><td>{{ w.title }}</td><td>Instant win</td><td class="n">#{{ w.number }}</td><td>{{ w.won_at|dd }}</td><td>Pending payout (demo)</td></tr>{% endfor %}
 </table>{% else %}<p>No wins yet. Instant wins show here the moment you hit one.</p>{% endif %}</div>
 
 {% elif tab=='orders' %}
 <div class="light"><h2>Order history</h2>
 {% if orders %}<table class="t"><tr><th>Order</th><th>Date</th><th>Competition</th><th style="text-align:right">Entries</th><th style="text-align:right">Total</th><th>Payment</th></tr>
-{% for o in orders %}<tr><td>DD-{{ '%05d'|format(o.id) }}</td><td>{{ o.created[:16].replace('T',' ') }}</td><td>{{ o.title }}</td><td class="n">{{ o.qty }}</td><td class="n">{{ o.total|money(2) }}{% if o.refunded %}<br><small style="color:var(--ok)">−{{ o.refunded|money(2) }} refunded</small>{% endif %}</td>
+{% for o in orders %}<tr><td>DD-{{ '%05d'|format(o.id) }}</td><td>{{ o.created|dts }}</td><td>{{ o.title }}</td><td class="n">{{ o.qty }}</td><td class="n">{{ o.total|money(2) }}{% if o.refunded %}<br><small style="color:var(--ok)">−{{ o.refunded|money(2) }} refunded</small>{% endif %}</td>
 <td>{% set st = o.status %}{% if st in ['paid','paid – part refunded'] %}<span class="won">Paid</span>{% elif st=='pending' %}Awaiting payment{% elif st=='cancelled' %}Cancelled, not charged{% elif st=='expired' %}Expired, not charged{% elif st=='failed' %}Failed, not charged{% elif st.startswith('postal') %}Free postal entry{% else %}Demo, not charged{% endif %}
 {% if o.receipt_url %}<br><a href="{{ o.receipt_url }}" target="_blank" rel="noopener">Receipt</a>{% endif %}{% if o.fulfilled_at %} · <a href="/order/{{ o.id }}/reveal">Tickets</a>{% endif %}</td></tr>{% endfor %}
 </table><p class="fine">{% if stripe_on %}Card payments are handled by Stripe. DrawDrop never sees your card number.{% else %}Payments aren't connected, so orders here are demo only.{% endif %}</p>{% else %}<p>No orders yet.</p>{% endif %}</div>
@@ -55,7 +55,7 @@ ID check: <b>not done yet</b>. Before launch this would use an identity provider
 
 <div class="light"><h2>Take a break</h2>
 <p>Pause your account and you won't be able to enter any competition until the date passes. This can't be reversed early.</p>
-{% if user.excluded_until and user.excluded_until > '' %}<p class="warn">Paused until {{ user.excluded_until[:10] }}</p>{% endif %}
+{% if user.excluded_until and user.excluded_until > '' %}<p class="warn">Paused until {{ user.excluded_until|dd }}</p>{% endif %}
 <form method="post" onsubmit="return confirm('Pause your account? This cannot be undone early.')" style="display:flex;gap:10px;flex-wrap:wrap"><input type="hidden" name="action" value="exclude">
 <select name="days" style="max-width:220px"><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option><option value="180">6 months</option><option value="365">1 year</option></select>
 <button class="btn pink">Pause my account</button></form></div>

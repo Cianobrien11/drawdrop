@@ -2,6 +2,6 @@
 <h1 class="adm-h">Customers</h1>
 <form class="filters adm-filters" method="get"><input name="q" placeholder="Search name, email or county" value="{{ q }}"><button class="btn">Search</button></form>
 <div class="light"><table class="t"><tr><th>Name</th><th>Email</th><th>County</th><th>Joined</th><th style="text-align:right">Tickets</th><th style="text-align:right">Spent</th><th>Flags</th></tr>
-{% for u in rows %}<tr><td><a href="/admin/customers/{{ u.id }}">{{ u.name }}</a></td><td>{{ u.email }}</td><td>{{ u.county or '' }}</td><td>{{ (u.created or '')[:10] }}</td><td class="n">{{ u.tix|num }}</td><td class="n">{{ u.spent|money(2) }}</td>
+{% for u in rows %}<tr><td><a href="/admin/customers/{{ u.id }}">{{ u.name }}</a></td><td>{{ u.email }}</td><td>{{ u.county or '' }}</td><td>{{ u.created|dd }}</td><td class="n">{{ u.tix|num }}</td><td class="n">{{ u.spent|money(2) }}</td>
 <td>{% if u.is_admin %}<span class="st info">Staff</span>{% endif %}{% if not u.email_verified %} <span class="st warn">Unverified</span>{% endif %}{% if u.excluded_until and u.excluded_until > now_iso %} <span class="st bad">Paused</span>{% endif %}{% if u.monthly_limit %} <span class="st muted">Limit {{ u.monthly_limit|money }}</span>{% endif %}</td></tr>
 {% else %}<tr><td colspan="7">No customers found.</td></tr>{% endfor %}</table></div>{% endblock %}

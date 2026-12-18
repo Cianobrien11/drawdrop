@@ -6,8 +6,8 @@
  <select name="comp" onchange="this.form.submit()"><option value="">All competitions</option>{% for c in comps %}<option value="{{ c.id }}" {{ 'selected' if a.get('comp','')==c.id|string }}>{{ c.title }}</option>{% endfor %}</select>
  <button class="btn">Search</button></form>
 <div class="light"><p class="fine" style="margin-top:0">{{ rows|length }} order{{ 's' if rows|length!=1 }}{% if rows|length==300 %} (showing the latest 300){% endif %}.</p>
-<table class="t"><tr><th>Order</th><th>When (UTC)</th><th>Customer</th><th>Competition</th><th style="text-align:right">Entries</th><th style="text-align:right">Total</th><th style="text-align:right">Refunded</th><th>Status</th><th>Tickets</th></tr>
-{% for o in rows %}<tr><td><a href="/admin/orders/{{ o.id }}">DD-{{ '%05d'|format(o.id) }}</a></td><td>{{ o.created[:16].replace('T',' ') }}</td><td>{{ o.name }}<br><small>{{ o.email }}</small></td><td>{{ o.title }}</td>
+<table class="t"><tr><th>Order</th><th>When</th><th>Customer</th><th>Competition</th><th style="text-align:right">Entries</th><th style="text-align:right">Total</th><th style="text-align:right">Refunded</th><th>Status</th><th>Tickets</th></tr>
+{% for o in rows %}<tr><td><a href="/admin/orders/{{ o.id }}">DD-{{ '%05d'|format(o.id) }}</a></td><td>{{ o.created|dts }}</td><td>{{ o.name }}<br><small>{{ o.email }}</small></td><td>{{ o.title }}</td>
 <td class="n">{{ o.qty }}</td><td class="n">{{ o.total|money(2) }}</td><td class="n">{{ o.refunded|money(2) if o.refunded else '' }}</td><td>{{ ostatus(o.status) }}</td>
 <td>{% if o.fulfilled_at %}✓{% elif o.status in ['paid','paid – part refunded','part refunded'] %}<span class="st bad">Missing</span>{% else %}–{% endif %}</td></tr>
 {% else %}<tr><td colspan="9">No orders match.</td></tr>{% endfor %}</table></div>{% endblock %}

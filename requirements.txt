@@ -3,3 +3,4 @@ gunicorn
 psycopg[binary]>=3.1
 stripe>=10
 pillow>=10
+tzdata

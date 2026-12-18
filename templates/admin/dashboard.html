@@ -12,21 +12,21 @@
  {% if not email_on %}<a href="/admin/settings">✉ Email isn't connected</a>{% endif %}</div>{% endif %}
 <div class="light"><div class="row-head"><h2>Latest orders</h2><a href="/admin/orders">All orders →</a></div>
 <table class="t"><tr><th>Order</th><th>When</th><th>Customer</th><th>Competition</th><th style="text-align:right">Total</th><th>Status</th></tr>
-{% for o in recent %}<tr><td><a href="/admin/orders/{{ o.id }}">DD-{{ '%05d'|format(o.id) }}</a></td><td>{{ o.created[:16].replace('T',' ') }}</td><td>{{ o.email }}</td><td>{{ o.title }}</td><td class="n">{{ o.total|money(2) }}</td><td>{{ ostatus(o.status) }}</td></tr>
+{% for o in recent %}<tr><td><a href="/admin/orders/{{ o.id }}">DD-{{ '%05d'|format(o.id) }}</a></td><td>{{ o.created|dts }}</td><td>{{ o.email }}</td><td>{{ o.title }}</td><td class="n">{{ o.total|money(2) }}</td><td>{{ ostatus(o.status) }}</td></tr>
 {% else %}<tr><td colspan="6">No orders yet.</td></tr>{% endfor %}</table></div>
 <div class="light" id="comps"><div class="row-head"><h2>Competitions</h2><a href="#create" onclick="document.getElementById('create').open=true">+ New competition</a></div>
 {% if samples %}<form method="post" class="samples" onsubmit="return confirm('Hide the sample competitions from the site? You can still see them in Orders.')"><input type="hidden" name="action" value="archive_samples">
 <span>{{ samples }} sample competition{{ 's' if samples!=1 }} from the demo are still on the site.</span><button class="small-btn">Hide sample competitions</button></form>{% endif %}
-<table class="t"><tr><th>Competition</th><th style="text-align:right">Sold</th><th style="text-align:right">Instant wins left</th><th>Status</th><th>Closes (UTC)</th><th></th></tr>
+<table class="t"><tr><th>Competition</th><th style="text-align:right">Sold</th><th style="text-align:right">Instant wins left</th><th>Status</th><th>Closes</th><th></th></tr>
 {% for c in comps %}<tr><td><a href="/admin/comp/{{ c.id }}"><b>{{ c.title }}</b></a>{% if c.featured %} <span class="st info">Featured</span>{% endif %}</td>
 <td class="n">{{ c.sold|num }} / {{ c.max_tickets|num }}</td><td class="n">{{ c.iw_left }} / {{ c.iw_total }}</td>
 <td>{% if c.status=='draft' %}<span class="st muted">Draft</span>{% elif c.status=='drawn' %}<span class="st ok">Won by #{{ c.winner_ticket }}</span>{% if not c.winner_published %} <span class="st warn">Unpublished</span>{% endif %}{% elif c.status in ['cancelled','paused'] %}<span class="st warn">{{ c.when }}</span>{% else %}{{ c.when }}{% endif %}</td>
-<td>{{ c.ends_at[:16].replace('T',' ') }}</td><td><a class="small-btn" href="/admin/comp/{{ c.id }}">Manage</a></td></tr>{% endfor %}</table></div>
+<td>{{ c.ends_at|dts }}</td><td><a class="small-btn" href="/admin/comp/{{ c.id }}">Manage</a></td></tr>{% endfor %}</table></div>
 <details class="light" id="create"><summary><b>+ Create a new competition</b></summary>
 <form method="post" class="adm-form" enctype="multipart/form-data"><input type="hidden" name="action" value="create">
- <p class="fine" style="margin:0">New competitions are saved as a <b>draft</b>, so you can preview and fix them before anyone can enter. Times are UTC (Irish time in winter, 1 hour behind in summer).</p>
+ <p class="fine" style="margin:0">New competitions are saved as a <b>draft</b>, so you can preview and fix them before anyone can enter.</p>
  <div class="g2"><label>Prize name (title)<input name="title" required placeholder="e.g. Toyota Yaris Hybrid or €18,000 cash"></label><label>Category<select name="category"><option>cars</option><option>cash</option><option>tech</option><option>trips</option></select></label></div>
- <div class="g3"><label>Card label (short)<input name="label" required maxlength="8" placeholder="YARIS"></label><label>Ticket price (€)<input name="price" type="number" step="0.01" min="0.1" required></label><label>Draw date/time (UTC)<input name="ends_at" type="datetime-local" required></label></div>
+ <div class="g3"><label>Card label (short)<input name="label" required maxlength="8" placeholder="YARIS"></label><label>Ticket price (€)<input name="price" type="number" step="0.01" min="0.1" required></label><label>Draw date/time (Irish time)<input name="ends_at" type="datetime-local" required></label></div>
  <div class="g3"><label>Total tickets (fixed)<input name="max_tickets" type="number" min="1" required></label><label>Max per person<input name="max_per_user" type="number" min="1" value="100"></label><label>Minimum sell-through %<input name="min_sell_pct" type="number" min="0" max="100" value="0"></label></div>
  <div class="g2"><label>Retail value (€)<input name="retail_value" type="number" step="1"></label><label>Cash alternative (€)<input name="cash_alt" type="number" step="1"></label></div>
  <label>Description<textarea name="description" rows="3" placeholder="What exactly the winner gets, delivery, warranty…"></textarea></label>
@@ -40,5 +40,5 @@
  <label class="check"><input type="checkbox" name="featured"> Make it the featured homepage competition (if published)</label>
  <button class="btn">Save competition</button></form></details>
 <div class="light"><div class="row-head"><h2>Recent emails</h2><a href="/admin/settings">Settings &amp; full log →</a></div>
-<table class="t"><tr><th>When</th><th>To</th><th>Subject</th><th>Result</th></tr>{% for e in emails %}<tr><td>{{ e.created[:16].replace('T',' ') }}</td><td>{{ e.to_addr }}</td><td>{{ e.subject }}</td><td>{{ e.status }}</td></tr>{% else %}<tr><td colspan="4">No emails yet.</td></tr>{% endfor %}</table></div>
+<table class="t"><tr><th>When</th><th>To</th><th>Subject</th><th>Result</th></tr>{% for e in emails %}<tr><td>{{ e.created|dts }}</td><td>{{ e.to_addr }}</td><td>{{ e.subject }}</td><td>{{ e.status }}</td></tr>{% else %}<tr><td colspan="4">No emails yet.</td></tr>{% endfor %}</table></div>
 {% endblock %}

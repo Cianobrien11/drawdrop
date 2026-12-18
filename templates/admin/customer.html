@@ -1,13 +1,13 @@
 {% extends "admin/_layout.html" %}{% from "admin/_status.html" import ostatus %}{% block admin %}
 <h1 class="adm-h">{{ u.name }}{% if u.is_admin %} <span class="st info">Staff</span>{% endif %}</h1>
-<p class="adm-sub">{{ u.email }} · {{ u.county or 'no county' }} · joined {{ (u.created or '')[:10] }}</p>
+<p class="adm-sub">{{ u.email }} · {{ u.county or 'no county' }} · joined {{ u.created|dd }}</p>
 <div class="g2 cards2"><div class="light"><h2>Account</h2><table class="specs">
 <tr><td>Date of birth</td><td>{{ u.dob or 'Not given' }}</td></tr>
 <tr><td>Email</td><td>{{ 'Verified' if u.email_verified else 'Not verified' }}</td></tr>
 <tr><td>Show name if they win</td><td>{{ 'Yes' if u.publish_consent else 'No' }}</td></tr>
 <tr><td>Marketing emails</td><td>{{ 'Yes' if u.marketing else 'No' }}</td></tr>
 <tr><td>Spent this month</td><td>{{ spent|money(2) }}{% if u.monthly_limit %} of {{ u.monthly_limit|money }} limit{% endif %}</td></tr>
-<tr><td>Paused until</td><td>{{ u.excluded_until[:10] if u.excluded_until else '–' }}</td></tr></table>
+<tr><td>Paused until</td><td>{{ u.excluded_until|dd if u.excluded_until else '–' }}</td></tr></table>
 <div class="actions" style="margin-top:12px">{% if not u.email_verified %}<form method="post"><input type="hidden" name="action" value="verify"><button class="small-btn">Mark email verified</button></form>{% endif %}
 <form method="post"><input type="hidden" name="action" value="reset"><button class="small-btn">Send password reset</button></form></div></div>
 <div class="light"><h2>Safer play</h2>
@@ -20,6 +20,6 @@
 {% for w in iws %}<tr><td class="won">{{ w.prize }} <small>({{ w.title }})</small></td><td>Instant</td><td class="n">#{{ w.number }}</td><td>{{ w.payout_status or 'pending' }}</td></tr>{% endfor %}
 {% if not wins and not iws %}<tr><td colspan="4">No wins.</td></tr>{% endif %}</table></div>
 <div class="light"><h2>Orders</h2><table class="t"><tr><th>Order</th><th>When</th><th>Competition</th><th style="text-align:right">Total</th><th>Status</th></tr>
-{% for o in orders %}<tr><td><a href="/admin/orders/{{ o.id }}">DD-{{ '%05d'|format(o.id) }}</a></td><td>{{ o.created[:16].replace('T',' ') }}</td><td>{{ o.title }}</td><td class="n">{{ o.total|money(2) }}</td><td>{{ ostatus(o.status) }}</td></tr>{% else %}<tr><td colspan="5">No orders.</td></tr>{% endfor %}</table></div>
-<div class="light"><h2>Emails sent</h2><table class="t"><tr><th>When</th><th>Subject</th><th>Result</th></tr>{% for e in emails %}<tr><td>{{ e.created[:16].replace('T',' ') }}</td><td>{{ e.subject }}</td><td>{{ e.status }}</td></tr>{% else %}<tr><td colspan="3">None.</td></tr>{% endfor %}</table></div>
+{% for o in orders %}<tr><td><a href="/admin/orders/{{ o.id }}">DD-{{ '%05d'|format(o.id) }}</a></td><td>{{ o.created|dts }}</td><td>{{ o.title }}</td><td class="n">{{ o.total|money(2) }}</td><td>{{ ostatus(o.status) }}</td></tr>{% else %}<tr><td colspan="5">No orders.</td></tr>{% endfor %}</table></div>
+<div class="light"><h2>Emails sent</h2><table class="t"><tr><th>When</th><th>Subject</th><th>Result</th></tr>{% for e in emails %}<tr><td>{{ e.created|dts }}</td><td>{{ e.subject }}</td><td>{{ e.status }}</td></tr>{% else %}<tr><td colspan="3">None.</td></tr>{% endfor %}</table></div>
 {% endblock %}

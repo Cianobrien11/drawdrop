@@ -1,5 +1,6 @@
 import os, json, random, secrets, sqlite3, threading, urllib.request, urllib.error
 from datetime import datetime, timedelta, timezone, date
+from zoneinfo import ZoneInfo
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash, g, abort, has_request_context
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -40,6 +41,26 @@ else:
 
 def utcnow():
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+# Times are stored in UTC and shown in Irish time (GMT in winter, IST in summer).
+IRL = ZoneInfo("Europe/Dublin")
+def to_local(v):
+    if not v: return None
+    d = datetime.fromisoformat(v) if isinstance(v, str) else v
+    if d.tzinfo is None: d = d.replace(tzinfo=timezone.utc)
+    return d.astimezone(IRL)
+
+def local_to_utc(text):
+    """An admin-entered 'YYYY-MM-DDTHH:MM' in Irish time -> naive UTC datetime."""
+    d = datetime.fromisoformat(text)
+    if d.tzinfo is None: d = d.replace(tzinfo=IRL)
+    return d.astimezone(timezone.utc).replace(tzinfo=None)
+
+def local_midnight_utc(day=False):
+    """Start of today (or of this month) in Irish time, as naive UTC."""
+    n = datetime.now(IRL)
+    start = n.replace(hour=0, minute=0, second=0, microsecond=0) if day else n.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return start.astimezone(timezone.utc).replace(tzinfo=None)
 
 # ---------- database layer: SQLite locally, Postgres on Render ----------
 class Row(dict):
@@ -338,9 +359,26 @@ def num(v): return f"{int(v or 0):,}"
 
 @app.template_filter("dt")
 def dt(v):
-    if not v: return ""
-    d = datetime.fromisoformat(v) if isinstance(v, str) else v
-    return d.strftime("%a %d %b %Y, %H:%M") + " UTC"
+    """Full date and time in Irish time, e.g. 'Fri 18 Dec 2026, 20:00 GMT'."""
+    d = to_local(v)
+    return f"{d:%a %d %b %Y, %H:%M} {d.tzname()}" if d else ""
+
+@app.template_filter("dts")
+def dts(v):
+    """Short date and time in Irish time, e.g. '18 Dec 20:00'."""
+    d = to_local(v)
+    return f"{d:%d %b %Y %H:%M}" if d else ""
+
+@app.template_filter("dd")
+def dd(v):
+    d = to_local(v)
+    return f"{d:%d %b %Y}" if d else ""
+
+@app.template_filter("dtinput")
+def dtinput(v):
+    """Value for a datetime-local input, in Irish time."""
+    d = to_local(v)
+    return f"{d:%Y-%m-%dT%H:%M}" if d else ""
 
 @app.context_processor
 def inject():
@@ -381,8 +419,9 @@ def decorate(c):
     elif c["left"] <= 0: c["when"] = "Sold out"
     elif ms <= 0: c["when"] = "Closed"
     elif ms < 3600*6: c["when"] = "Ending soon"
-    elif end.date() == utcnow().date() or ms < 86400: c["when"] = "Draw tonight"
-    else: c["when"] = f"Draw {end.strftime('%a %d %b')}"
+    elif to_local(end).date() == datetime.now(IRL).date(): c["when"] = "Draw tonight"
+    elif ms < 86400: c["when"] = "Draw tomorrow"
+    else: c["when"] = f"Draw {to_local(end):%a %d %b}"
     c["open"] = c["status"] == "live" and c["left"] > 0 and ms > 0
     iw = db().execute("SELECT COUNT(*), SUM(CASE WHEN user_id IS NULL THEN 1 ELSE 0 END) FROM instant_wins WHERE comp_id=?", (c["id"],)).fetchone()
     c["iw_total"], c["iw_left"] = iw[0], (iw[1] or 0)
@@ -507,14 +546,14 @@ def comp(cid):
 
 def entry_blocker(u):
     if u["excluded_until"] and u["excluded_until"] > utcnow().isoformat():
-        return f"Your account is paused until {u['excluded_until'][:10]}, so you can't enter competitions."
+        return f"Your account is paused until {dd(u['excluded_until'])}, so you can't enter competitions."
     if not u["email_verified"]: return "Please verify your email address before entering."
     if not u["dob"] and not u["is_admin"]: return "Please add your date of birth in Account & safety before entering."
     return None
 
 def month_spend(uid):
     """Paid orders this month, plus checkouts started in the last 35 minutes that might still be paid."""
-    start = utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+    start = local_midnight_utc().isoformat()
     recent = (utcnow() - timedelta(minutes=35)).isoformat()
     return db().execute("""SELECT COALESCE(SUM(total - COALESCE(refunded,0)),0) FROM orders WHERE user_id=? AND created>=?
         AND (status IN ('paid','demo','demo – not charged','paid – part refunded','part refunded','refunded','demo – refunded') OR (status='pending' AND created>=?))""",
@@ -847,7 +886,7 @@ def account():
             if days in (1, 7, 30, 180, 365):
                 until = (utcnow()+timedelta(days=days)).isoformat()
                 db().execute("UPDATE users SET excluded_until=? WHERE id=?", (until, u["id"]))
-                flash(f"Your account is paused until {until[:10]}. This can't be undone early.")
+                flash(f"Your account is paused until {dd(until)}. This can't be undone early.")
         elif action == "password":
             if not check_password_hash(u["pw"], f.get("current","")): flash("Your current password is wrong")
             elif len(f.get("new","")) < 8: flash("New password must be at least 8 characters")
@@ -908,7 +947,7 @@ def refund_order(oid, amount=None, remove_tickets=True, reason=""):
 
 def admin_stats():
     q = lambda sql, *a: db().execute(sql, a).fetchone()[0]
-    today = utcnow().replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    today = local_midnight_utc(day=True).isoformat()
     ph = ",".join("?" * len(PAID))
     return dict(
         revenue=q(f"SELECT COALESCE(SUM(total - COALESCE(refunded,0)),0) FROM orders WHERE status IN ({ph})", *PAID),
@@ -924,7 +963,7 @@ def admin_stats():
 def comp_form_errors(f, draft=True):
     errs = []
     try:
-        if draft and datetime.fromisoformat(f["ends_at"]) <= utcnow() + timedelta(hours=1): errs.append("The draw date must be at least an hour from now (UTC).")
+        if draft and local_to_utc(f["ends_at"]) <= utcnow() + timedelta(hours=1): errs.append("The draw date must be at least an hour from now.")
     except (KeyError, ValueError): errs.append("Enter a valid draw date and time.")
     try:
         if draft and float(f["price"]) <= 0: errs.append("Ticket price must be above zero.")
@@ -957,7 +996,7 @@ def admin():
         db().execute("""INSERT INTO comps(title,category,label,price,max_tickets,max_per_user,ends_at,question,answer,wrong1,wrong2,
                         retail_value,cash_alt,description,specs,images,featured,min_sell_pct,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (f["title"].strip(),f["category"],f["label"][:8].upper(),float(f["price"]),int(f["max_tickets"]),int(f["max_per_user"]),
-             datetime.fromisoformat(f["ends_at"]).isoformat(),f["question"].strip(),f["answer"].strip(),f["wrong1"].strip(),f["wrong2"].strip(),
+             local_to_utc(f["ends_at"]).isoformat(),f["question"].strip(),f["answer"].strip(),f["wrong1"].strip(),f["wrong2"].strip(),
              fl("retail_value"),fl("cash_alt"),f.get("description"),f.get("specs","").replace("\r","").replace("\n","|"),
              f.get("images","").replace("\r","").replace("\n","|"),0,int(f.get("min_sell_pct") or 0),status))
         cid = db().execute("SELECT MAX(id) FROM comps").fetchone()[0]
@@ -1052,7 +1091,7 @@ def admin_comp(cid):
                  int(f.get("min_sell_pct") or 0),f.get("admin_note"),cid))
             if draft:
                 db().execute("UPDATE comps SET price=?, max_tickets=?, ends_at=? WHERE id=?",
-                             (float(f["price"]), int(f["max_tickets"]), datetime.fromisoformat(f["ends_at"]).isoformat(), cid))
+                             (float(f["price"]), int(f["max_tickets"]), local_to_utc(f["ends_at"]).isoformat(), cid))
                 if f.get("replace_iw"):
                     try:
                         prizes = parse_prizes(f.get("instant_wins", ""))
@@ -1096,11 +1135,11 @@ def admin_comp(cid):
                             retail_value,cash_alt,description,specs,images,featured,min_sell_pct,status)
                             SELECT title || ' (copy)',category,label,price,max_tickets,max_per_user,?,question,answer,wrong1,wrong2,
                             retail_value,cash_alt,description,specs,images,0,min_sell_pct,'draft' FROM comps WHERE id=?""",
-                         ((utcnow() + timedelta(days=7)).replace(minute=0, second=0, microsecond=0).isoformat(), cid))
+                         (local_to_utc((datetime.now(IRL) + timedelta(days=7)).replace(hour=20, minute=0, second=0, microsecond=0).replace(tzinfo=None).isoformat()).isoformat(), cid))
             new = db().execute("SELECT MAX(id) FROM comps").fetchone()[0]
             prizes = [(w["prize"], w["total"]) for w in iw_summary(cid)]
             if prizes: add_instant_wins(db(), new, r["max_tickets"], prizes)
-            db().commit(); flash("Copied as a new draft, closing in 7 days. Change anything you need, then Publish.")
+            db().commit(); flash("Copied as a new draft, closing in 7 days at 20:00. Change anything you need, then Publish.")
             return redirect(url_for("admin_comp", cid=new))
         elif act == "postal":
             em = f.get("email","").strip().lower()
@@ -1223,7 +1262,7 @@ def admin_customer(uid):
             days = int(request.form.get("days", 0))
             until = (utcnow()+timedelta(days=days)).isoformat() if days else None
             db().execute("UPDATE users SET excluded_until=? WHERE id=?", (until, uid))
-            flash(f"Account paused until {until[:10]}" if until else "Pause removed")
+            flash(f"Account paused until {dd(until)}" if until else "Pause removed")
         db().commit(); return redirect(url_for("admin_customer", uid=uid))
     orders = db().execute("SELECT o.*, c.title FROM orders o JOIN comps c ON c.id=o.comp_id WHERE o.user_id=? ORDER BY o.created DESC", (uid,)).fetchall()
     tickets = db().execute("""SELECT c.id, c.title, c.status, COUNT(t.id) n FROM tickets t JOIN comps c ON c.id=t.comp_id

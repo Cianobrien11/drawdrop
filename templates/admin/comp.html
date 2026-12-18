@@ -57,11 +57,11 @@
 {% if iws %}<div class="light"><h2>⚡ Instant wins</h2>
 <p class="fine" style="margin-top:0">{% for w in iws_sum %}{{ w.prize }}: {{ w.total - w.remaining }}/{{ w.total }} won{{ ' · ' if not loop.last }}{% endfor %}</p>
 <table class="t"><tr><th>Prize</th><th style="text-align:right">Ticket</th><th>Winner</th><th>Won</th><th>Payout</th></tr>
-{% for w in iws if w.user_id %}<tr><td>{{ w.prize }}</td><td class="n">#{{ w.number }}</td><td>{{ w.name }}<br><small>{{ w.email }}</small></td><td>{{ w.won_at[:16].replace('T',' ') }}</td>
+{% for w in iws if w.user_id %}<tr><td>{{ w.prize }}</td><td class="n">#{{ w.number }}</td><td>{{ w.name }}<br><small>{{ w.email }}</small></td><td>{{ w.won_at|dts }}</td>
 <td><form method="post" action="/admin/instant-win/{{ w.id }}"><select name="status" onchange="this.form.submit()">{% for s in ['pending','paid','delivered','credited'] %}<option {{ 'selected' if (w.payout_status or 'pending')==s }}>{{ s }}</option>{% endfor %}</select></form></td></tr>
 {% else %}<tr><td colspan="5">None won yet.</td></tr>{% endfor %}</table></div>{% endif %}
 <div class="light"><h2>Orders</h2><table class="t"><tr><th>Order</th><th>When</th><th>Customer</th><th style="text-align:right">Entries</th><th style="text-align:right">Total</th><th>Status</th></tr>
-{% for o in orders %}<tr><td><a href="/admin/orders/{{ o.id }}">DD-{{ '%05d'|format(o.id) }}</a></td><td>{{ o.created[:16].replace('T',' ') }}</td><td>{{ o.email }}</td><td class="n">{{ o.qty }}</td><td class="n">{{ o.total|money(2) }}</td><td>{{ ostatus(o.status) }}</td></tr>
+{% for o in orders %}<tr><td><a href="/admin/orders/{{ o.id }}">DD-{{ '%05d'|format(o.id) }}</a></td><td>{{ o.created|dts }}</td><td>{{ o.email }}</td><td class="n">{{ o.qty }}</td><td class="n">{{ o.total|money(2) }}</td><td>{{ ostatus(o.status) }}</td></tr>
 {% else %}<tr><td colspan="6">No orders yet.</td></tr>{% endfor %}</table></div>
 <details class="light" id="edit" {{ 'open' if c.status=='draft' }}><summary><b>Edit details</b></summary>
 <form method="post" class="adm-form"><input type="hidden" name="action" value="edit">
@@ -69,7 +69,7 @@
  <div class="g3"><label>Retail value (€)<input name="retail_value" type="number" value="{{ c.retail_value or '' }}"></label><label>Cash alternative (€)<input name="cash_alt" type="number" value="{{ c.cash_alt or '' }}"></label><label>Max per person<input name="max_per_user" type="number" value="{{ c.max_per_user }}"></label></div>
  <label>Description<textarea name="description" rows="3">{{ c.description or '' }}</textarea></label>
  <div class="g2"><label>Specs (one per line)<textarea name="specs" rows="4">{{ (c.specs or '').replace('|', nl) }}</textarea></label><label>Image links (one per line)<textarea name="images" rows="4">{{ (c.images or '').replace('|', nl) }}</textarea></label></div>
-{% if c.status=='draft' %}<div class="g3"><label>Ticket price (€)<input name="price" type="number" step="0.01" min="0.1" value="{{ c.price }}"></label><label>Total tickets (fixed)<input name="max_tickets" type="number" min="1" value="{{ c.max_tickets }}"></label><label>Draw date/time (UTC)<input name="ends_at" type="datetime-local" value="{{ c.ends_at[:16] }}"></label></div>
+{% if c.status=='draft' %}<div class="g3"><label>Ticket price (€)<input name="price" type="number" step="0.01" min="0.1" value="{{ c.price }}"></label><label>Total tickets (fixed)<input name="max_tickets" type="number" min="1" value="{{ c.max_tickets }}"></label><label>Draw date/time (Irish time)<input name="ends_at" type="datetime-local" value="{{ c.ends_at|dtinput }}"></label></div>
  <label>Instant wins (one per line as "prize x count")<textarea name="instant_wins" rows="3">{{ iw_text }}</textarea></label>
  <label class="check"><input type="checkbox" name="replace_iw"> Replace the instant wins with this list (re-picks the winning numbers at random)</label>{% endif %}
  <label>Skill question<input name="question" value="{{ c.question }}"></label>
