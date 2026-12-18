@@ -1,0 +1,45 @@
+{% extends "legal/_layout.html" %}{% from "_macros.html" import ph %}{% block doc %}
+<p>These terms apply to every DrawDrop competition. Each competition page also lists its own details (prize, ticket price, total tickets, per-person limit, closing date and any instant wins), and those details form part of these terms.</p>
+<h2>1. Who we are</h2>
+<p>DrawDrop is run by {{ ph(biz.company_name, 'Registered company name') }}{% if biz.trading_name %}, trading as {{ biz.trading_name }}{% endif %}, a company registered in Ireland (CRO number {{ ph(biz.company_number, 'CRO number') }}), registered office {{ ph(biz.address, 'Registered address') }}. You can contact us at {{ ph(biz.contact_email, 'Support email') }}{% if biz.support_phone %} or {{ biz.support_phone }}{% endif %}.</p>
+<p>Regulation: {{ ph(biz.licence, 'Licence or authorisation details under the Gambling Regulation Act 2024, or the legal basis on which competitions run') }}</p>
+<h2>2. Who can enter</h2>
+<ul><li>{{ biz.eligible or 'Residents of the Republic of Ireland aged 18 or over' }}.</li>
+<li>You need a DrawDrop account in your own name. One account per person.</li>
+<li>Our staff, their immediate families and anyone professionally connected with a competition can't enter.</li>
+<li>We check age and identity before any prize is handed over. If you can't pass the check, the prize is forfeited and we redraw.</li></ul>
+<h2>3. How to enter</h2>
+<ul><li><b>Online:</b> choose how many entries you want, answer the competition question correctly, and pay. A wrong answer means no entry and no charge.</li>
+<li><b>Free by post:</b> every competition can also be entered free by post, with exactly the same chance of winning. See <a href="/free-entry">Free postal entry</a>.</li>
+<li>Each competition has a maximum number of entries per person, shown on its page. Paid and postal entries both count towards it.</li>
+<li>Your entry is only confirmed once payment is confirmed and your ticket numbers are issued. You'll see them in My tickets and in your receipt email.</li></ul>
+<h2>4. Tickets and odds</h2>
+<p>Each competition has a fixed number of tickets, shown on its page, which never goes up once it opens. Ticket numbers are assigned at random from the numbers not yet sold. One ticket's chance of winning the main prize is never worse than 1 in the total number of tickets.</p>
+<p>If a competition sells out while you're paying, or you reach the per-person limit, you only get the entries still available and the rest is refunded to your card automatically.</p>
+<h2>5. Closing date and extensions</h2>
+<p>Entries close at the date and time shown on the competition page. All times on DrawDrop are shown in UTC, which is Irish time in winter and one hour behind Irish time in summer.</p>
+<p>We may extend a closing date once, by up to 7 days, for example if a delay affects the live draw. We'll email everyone who has entered with the new date and the reason.</p>
+<h2>6. The draw</h2>
+<p>After entries close, one winning ticket is picked at random from all sold and postal tickets using a computer random number generator. The draw is streamed live. We then publish the random seed and the winning ticket number on the <a href="/draws">Live draw centre</a>, so anyone can re-run the draw and confirm the result.</p>
+<p>If a competition page states a minimum sell-through and fewer tickets sell, {{ ph('', 'what happens, e.g. the winner receives the cash alternative stated on the page') }}. Otherwise the draw goes ahead on the closing date, whether or not every ticket has sold.</p>
+<h2>7. Instant wins</h2>
+<p>Some competitions include instant wins. Before sales open, each instant prize is assigned at random to a ticket number. The prizes and how many are left are shown on the competition page. If you're given one of those numbers you win that prize straight away. Each instant prize can only be won once. Instant-win tickets still take part in the main draw.</p>
+<h2>8. Prizes and claiming</h2>
+<ul><li>We contact winners by phone and email within 24 hours of the draw. If we can't reach you, or you don't reply within {{ biz.claim_days or '14' }} days, we may redraw the prize.</li>
+<li>We never ask for a fee or your card details to claim a prize.</li>
+<li>Where a cash alternative is shown, you can choose it instead of the prize. Cash is paid by bank transfer to an account in your name.</li>
+<li>Prizes are as described on the competition page. Anything not listed there (for example car insurance) isn't included. If a prize becomes unavailable, we'll offer one of equal or greater value, or the cash alternative.</li>
+<li>Prizes are delivered free within {{ ph('', 'delivery area, e.g. the island of Ireland') }} and can't be transferred.</li></ul>
+<h2>9. Cancellations and refunds</h2>
+<p>Once your ticket numbers have been issued, your entries can't be cancelled or refunded, except where we cancel the competition or the law requires it. If we cancel a competition, every entry is refunded in full to the original payment method within 5 working days.</p>
+<h2>10. Publicity</h2>
+<p>We only publish a winner's first name, county and photo if they agree. Without consent we publish the winning ticket number and the county only.</p>
+<h2>11. Safer play</h2>
+<p>You can set a monthly spending limit or take a break from your account at any time. See <a href="/responsible-play">Responsible play</a>. We may limit or close an account if we're concerned about someone's gambling.</p>
+<h2>12. Disqualification</h2>
+<p>We may void entries and close accounts that break these terms, including entries from under-18s, multiple accounts, automated or bulk entries, or fraud. Where appropriate we'll refund voided entries.</p>
+<h2>13. Liability and law</h2>
+<p>Nothing in these terms affects your rights under Irish consumer law. These terms are governed by the laws of Ireland, and the Irish courts have jurisdiction.</p>
+<h2>14. Changes</h2>
+<p>We may update these terms. Changes don't affect competitions you've already entered. The date at the top shows when they last changed.</p>
+{% endblock %}

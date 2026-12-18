@@ -1,0 +1,81 @@
+{% extends "admin/_layout.html" %}{% from "admin/_status.html" import ostatus %}{% block admin %}
+<h1 class="adm-h">{{ c.title }} <span class="st {{ 'ok' if c.status=='live' else 'warn' }}">{{ c.when }}</span></h1>
+<p class="adm-sub"><a href="/comp/{{ c.id }}" target="_blank">View public page ↗</a> · {{ c.sold|num }} / {{ c.max_tickets|num }} sold · {{ entrants }} entrants · closes {{ c.ends_at|dt }}{% if c.extended_at %} · extended once{% endif %}</p>
+{% if c.status=='draft' %}<div class="draftbar"><b>Draft</b>: nobody can see or enter this yet.
+ <a class="small-btn" href="/comp/{{ c.id }}" target="_blank">👁 Preview</a>
+ <form method="post"><input type="hidden" name="action" value="publish"><button class="small-btn gold">Publish</button></form>
+ <form method="post" onsubmit="return confirm('Delete this draft?')"><input type="hidden" name="action" value="delete_draft"><button class="small-btn red">Delete draft</button></form></div>{% endif %}
+<div class="light"><h2>Actions</h2><div class="actions">
+ <form method="post"><input type="hidden" name="action" value="duplicate"><button class="small-btn">⧉ Duplicate as new draft</button></form>
+{% if c.status in ['live','paused'] %}
+ <form method="post"><input type="hidden" name="action" value="{{ 'pause' if c.status=='live' else 'resume' }}"><button class="small-btn">{{ 'Pause entries' if c.status=='live' else 'Reopen entries' }}</button></form>
+ {% if not c.featured %}<form method="post"><input type="hidden" name="action" value="feature"><button class="small-btn">Feature on homepage</button></form>{% endif %}
+ <form method="post" onsubmit="return confirm('Run the draw now? This picks the winner and cannot be undone.')"><input type="hidden" name="action" value="draw"><button class="small-btn gold">🎲 Run the draw</button></form>
+{% endif %}
+{% if c.status in ['drawn','cancelled'] %}<form method="post"><input type="hidden" name="action" value="archive"><button class="small-btn">Archive</button></form>{% endif %}
+</div>
+{% if c.status in ['live','paused'] %}<div class="g2" style="margin-top:16px">
+ <form method="post" class="adm-form box">{% if c.extended_at %}<p><b>Extend closing date</b><br>Already extended once, so the rules don't allow another.</p>{% else %}
+  <input type="hidden" name="action" value="extend"><b>Extend closing date (once only)</b>
+  <div class="g2"><label>By<select name="days">{% for d in range(1,8) %}<option value="{{d}}">{{d}} day{{ 's' if d>1 }}</option>{% endfor %}</select></label><label>Reason (emailed to entrants)<input name="reason" required></label></div>
+  <button class="small-btn">Extend and email entrants</button>{% endif %}</form>
+ <form method="post" class="adm-form box danger" onsubmit="return confirm('Cancel and refund every entrant?')"><input type="hidden" name="action" value="cancel"><b>Cancel competition</b>
+  <label>Reason<input name="reason" required></label><label>Type CANCEL to confirm<input name="confirm" required></label>
+  <button class="small-btn red">Cancel and refund everyone</button></form></div>{% endif %}</div>
+<div class="light" id="photos"><h2>Photos ({{ c.image_list|length }}/{{ max_photos }})</h2>
+{% if sample_photos %}<div class="warnbox">This competition uses AI-generated sample images. Replace them with real photos of the actual prize before taking real entries, because buyers need to see exactly what they can win.</div>{% endif %}
+<div class="thumbs-adm">{% for im in c.image_list %}<div><img src="{{ im }}" alt="">{% if loop.first %}<span class="st ok">Main</span>{% endif %}
+ <div class="actions">{% if not loop.first %}<form method="post"><input type="hidden" name="action" value="img_main"><input type="hidden" name="i" value="{{ loop.index0 }}"><button class="small-btn">Make main</button></form>{% endif %}
+ <form method="post" onsubmit="return confirm('Remove this photo?')"><input type="hidden" name="action" value="img_remove"><input type="hidden" name="i" value="{{ loop.index0 }}"><button class="small-btn red">Remove</button></form></div></div>
+{% else %}<p>No photos yet.</p>{% endfor %}</div>
+{% if c.image_list|length < max_photos %}<form method="post" enctype="multipart/form-data" class="adm-form" style="margin-top:12px"><input type="hidden" name="action" value="upload">
+ <label>Add photos (JPG, PNG or WebP, up to {{ max_photos - c.image_list|length }} more)<input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required></label>
+ <button class="small-btn">Upload</button></form>{% endif %}
+<p class="fine">Landscape photos around 1600×1000 look best. Photos are stored in the database, so they survive redeploys.</p></div>
+
+{% if c.status=='live' %}<div class="light"><h2>✉ Add a free postal entry</h2>
+<p class="fine" style="margin-top:0">For entries received by post, as described on the <a href="/free-entry" target="_blank">Free postal entry</a> page. Each envelope gets one entry. The entrant must have a DrawDrop account, and the usual per-person limit applies.</p>
+<form method="post" class="adm-form"><input type="hidden" name="action" value="postal">
+ <div class="g2"><label>Entrant's account email<input name="email" type="email" required></label><label>Date received<input name="received" type="date"></label></div>
+ <label class="check"><input type="checkbox" name="answer_ok"> Their answer was correct: <b>{{ c.answer }}</b></label>
+ <button class="small-btn">Add 1 postal entry</button></form></div>{% endif %}
+
+{% if c.status=='drawn' %}<div class="light"><h2>🏆 Winner</h2>
+<table class="specs"><tr><td>Winning ticket</td><td><b>#{{ c.winner_ticket }}</b> · <a href="/draws/{{ c.id }}/verify" target="_blank">Verify ↗</a></td></tr>
+<tr><td>Drawn</td><td>{{ c.drawn_at|dt }}</td></tr>
+<tr><td>Winner</td><td>{% if winner %}<a href="/admin/customers/{{ winner.id }}">{{ winner.name }}</a> · {{ winner.email }}{% if winner.is_admin %} <span class="st warn">staff account</span>{% endif %}{% endif %}</td></tr>
+<tr><td>Public name</td><td>{{ wname or 'Not shown (staff)' }}{% if winner and not winner.publish_consent %} <span class="st warn">no consent to show name</span>{% endif %}</td></tr>
+<tr><td>Contacted</td><td>{{ c.winner_contacted_at|dt if c.winner_contacted_at else 'Not yet' }}</td></tr>
+<tr><td>On Winners page</td><td>{{ 'Yes' if c.winner_published else 'No' }}</td></tr></table>
+<div class="actions" style="margin-top:12px">
+ <form method="post"><input type="hidden" name="action" value="email_winner"><button class="small-btn">✉ Send winner email</button></form>
+ <form method="post"><input type="hidden" name="action" value="contacted"><button class="small-btn">Mark as contacted</button></form></div>
+<form method="post" class="adm-form" style="margin-top:12px"><input type="hidden" name="action" value="publish_winner">
+ <label>Winner photo link (with their permission)<input name="photo" value="{{ c.winner_photo or '' }}" placeholder="https://… or /static/…"></label>
+ <label class="check"><input type="checkbox" name="publish" {{ 'checked' if c.winner_published }}> Show this winner on the public Winners page</label>
+ <button class="small-btn">Save</button></form></div>{% endif %}
+{% if iws %}<div class="light"><h2>⚡ Instant wins</h2>
+<p class="fine" style="margin-top:0">{% for w in iws_sum %}{{ w.prize }}: {{ w.total - w.remaining }}/{{ w.total }} won{{ ' · ' if not loop.last }}{% endfor %}</p>
+<table class="t"><tr><th>Prize</th><th style="text-align:right">Ticket</th><th>Winner</th><th>Won</th><th>Payout</th></tr>
+{% for w in iws if w.user_id %}<tr><td>{{ w.prize }}</td><td class="n">#{{ w.number }}</td><td>{{ w.name }}<br><small>{{ w.email }}</small></td><td>{{ w.won_at[:16].replace('T',' ') }}</td>
+<td><form method="post" action="/admin/instant-win/{{ w.id }}"><select name="status" onchange="this.form.submit()">{% for s in ['pending','paid','delivered','credited'] %}<option {{ 'selected' if (w.payout_status or 'pending')==s }}>{{ s }}</option>{% endfor %}</select></form></td></tr>
+{% else %}<tr><td colspan="5">None won yet.</td></tr>{% endfor %}</table></div>{% endif %}
+<div class="light"><h2>Orders</h2><table class="t"><tr><th>Order</th><th>When</th><th>Customer</th><th style="text-align:right">Entries</th><th style="text-align:right">Total</th><th>Status</th></tr>
+{% for o in orders %}<tr><td><a href="/admin/orders/{{ o.id }}">DD-{{ '%05d'|format(o.id) }}</a></td><td>{{ o.created[:16].replace('T',' ') }}</td><td>{{ o.email }}</td><td class="n">{{ o.qty }}</td><td class="n">{{ o.total|money(2) }}</td><td>{{ ostatus(o.status) }}</td></tr>
+{% else %}<tr><td colspan="6">No orders yet.</td></tr>{% endfor %}</table></div>
+<details class="light" id="edit" {{ 'open' if c.status=='draft' }}><summary><b>Edit details</b></summary>
+<form method="post" class="adm-form"><input type="hidden" name="action" value="edit">
+ <div class="g3"><label>Title<input name="title" value="{{ c.title }}" required></label><label>Category<select name="category">{% for k in ['cash','tech','cars','trips'] %}<option {{ 'selected' if c.category==k }}>{{k}}</option>{% endfor %}</select></label><label>Card label<input name="label" value="{{ c.label }}" maxlength="8"></label></div>
+ <div class="g3"><label>Retail value (€)<input name="retail_value" type="number" value="{{ c.retail_value or '' }}"></label><label>Cash alternative (€)<input name="cash_alt" type="number" value="{{ c.cash_alt or '' }}"></label><label>Max per person<input name="max_per_user" type="number" value="{{ c.max_per_user }}"></label></div>
+ <label>Description<textarea name="description" rows="3">{{ c.description or '' }}</textarea></label>
+ <div class="g2"><label>Specs (one per line)<textarea name="specs" rows="4">{{ (c.specs or '').replace('|', nl) }}</textarea></label><label>Image links (one per line)<textarea name="images" rows="4">{{ (c.images or '').replace('|', nl) }}</textarea></label></div>
+{% if c.status=='draft' %}<div class="g3"><label>Ticket price (€)<input name="price" type="number" step="0.01" min="0.1" value="{{ c.price }}"></label><label>Total tickets (fixed)<input name="max_tickets" type="number" min="1" value="{{ c.max_tickets }}"></label><label>Draw date/time (UTC)<input name="ends_at" type="datetime-local" value="{{ c.ends_at[:16] }}"></label></div>
+ <label>Instant wins (one per line as "prize x count")<textarea name="instant_wins" rows="3">{{ iw_text }}</textarea></label>
+ <label class="check"><input type="checkbox" name="replace_iw"> Replace the instant wins with this list (re-picks the winning numbers at random)</label>{% endif %}
+ <label>Skill question<input name="question" value="{{ c.question }}"></label>
+ <div class="g3"><label>Correct<input name="answer" value="{{ c.answer }}"></label><label>Wrong<input name="wrong1" value="{{ c.wrong1 }}"></label><label>Wrong<input name="wrong2" value="{{ c.wrong2 }}"></label></div>
+ <div><button type="button" class="small-btn ghostbtn" onclick="suggestQ(this)">💡 Suggest a question</button></div>
+ <div class="g2"><label>Minimum sell-through %<input name="min_sell_pct" type="number" value="{{ c.min_sell_pct or 0 }}"></label><label>Internal note<input name="admin_note" value="{{ c.admin_note or '' }}"></label></div>
+ <p class="fine">{% if c.status=='draft' %}Price, ticket cap, draw date and instant wins can be changed until you publish.{% else %}The ticket cap, price and instant wins are locked now it's published, because changing them would change the odds for people who have already entered.{% endif %}</p>
+ <button class="btn">Save changes</button></form></details>
+{% endblock %}

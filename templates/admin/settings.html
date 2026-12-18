@@ -1,0 +1,21 @@
+{% extends "admin/_layout.html" %}{% block admin %}
+<h1 class="adm-h">Email &amp; settings</h1>
+<div class="light"><h2>Launch checklist</h2><p class="fine" style="margin-top:0">Everything here should be ticked before DrawDrop takes real money.</p>
+<ul class="checklist">{% for label, ok, hint in checks %}<li class="{{ 'ok' if ok else 'no' }}"><b>{{ '✓' if ok else '○' }}</b><span>{{ label }}{% if not ok %}<small>{{ hint }}</small>{% endif %}</span></li>{% endfor %}
+<li class="no"><b>○</b><span>Paid always-on hosting and database<small>Render's free database expires about 30 days after it was created. Upgrade it in Render before then. (This can't be checked automatically.)</small></span></li></ul></div>
+
+<div class="light" id="biz"><h2>Business details</h2>
+<p class="fine" style="margin-top:0">These appear on the Terms, Privacy, Free entry and Complaints pages and in the footer. Anything left blank shows as a highlighted placeholder.</p>
+<form method="post" class="adm-form"><input type="hidden" name="action" value="biz">
+<div class="g2">{% for k, label, default in fields %}{% if k in ['address','postal_address','eligible','licence'] %}<label>{{ label }}<textarea name="{{ k }}" rows="2">{{ b.get(k,'') }}</textarea></label>{% else %}<label>{{ label }}<input name="{{ k }}" value="{{ b.get(k,'') }}"></label>{% endif %}{% endfor %}</div>
+<label class="check"><input type="checkbox" name="terms_reviewed" {{ 'checked' if b.terms_reviewed=='1' }}> A solicitor has reviewed and approved the legal pages (this removes the "draft" banner)</label>
+<button class="btn">Save details</button></form></div>
+
+<div class="g2 cards2"><div class="light"><h2>Connections</h2><table class="specs">
+<tr><td>Payments (Stripe)</td><td>{% if stripe_on %}<span class="st ok">{{ 'Test mode' if stripe_test else 'LIVE' }}</span>{% else %}<span class="st warn">Not connected: demo mode</span>{% endif %}</td></tr>
+<tr><td>Stripe webhook</td><td>{% if webhook %}<span class="st ok">Signing secret set</span>{% else %}<span class="st warn">STRIPE_WEBHOOK_SECRET missing</span>{% endif %}</td></tr>
+<tr><td>Email (Resend)</td><td>{% if email_on %}<span class="st ok">Connected</span>{% else %}<span class="st warn">RESEND_API_KEY missing</span>{% endif %}</td></tr>
+<tr><td>Sending from</td><td>{{ email_from }}</td></tr><tr><td>Links in emails use</td><td>{{ site_url }}</td></tr></table></div>
+<div class="light"><h2>Send a test email</h2><form method="post" class="adm-form"><input type="hidden" name="action" value="test"><label>Send to<input name="to" type="email" value="{{ user.email }}"></label><button class="small-btn">Send test</button></form>
+<p class="fine">With Resend's test sender (onboarding@resend.dev), you can only send to the email address you signed up to Resend with.</p></div></div>
+<div class="light"><h2>Email log</h2><table class="t"><tr><th>When</th><th>To</th><th>Subject</th><th>Result</th></tr>{% for e in emails %}<tr><td>{{ e.created[:16].replace('T',' ') }}</td><td>{{ e.to_addr }}</td><td>{{ e.subject }}</td><td>{{ e.status }}</td></tr>{% else %}<tr><td colspan="4">No emails yet.</td></tr>{% endfor %}</table></div>{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}{{ title }} · DrawDrop{% endblock %}{% block body %}
+<div class="wrap legal-wrap">
+<aside class="legal-nav">{% for slug, name in pages %}<a href="/{{ slug }}" class="{{ 'on' if slug==page }}">{{ name }}</a>{% endfor %}</aside>
+<article class="legal-doc">
+{% if biz.terms_reviewed != '1' and page in ['terms','free-entry','privacy','cookies','complaints'] %}<div class="draftnote"><b>Draft for legal review.</b> DrawDrop is a prototype, so these terms aren't final and no real competitions are running yet. Highlighted parts still need filling in.</div>{% endif %}
+<h1>{{ title }}</h1><p class="updated">Last updated: {{ biz.legal_updated or 'Draft' }}</p>
+{% block doc %}{% endblock %}
+</article></div>{% endblock %}

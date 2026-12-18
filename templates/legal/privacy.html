@@ -1,0 +1,31 @@
+{% extends "legal/_layout.html" %}{% from "_macros.html" import ph %}{% block doc %}
+<p>This explains what personal data DrawDrop collects, why, and your rights under the GDPR.</p>
+<h2>Who's responsible for your data</h2>
+<p>{{ ph(biz.company_name, 'Registered company name') }}, {{ ph(biz.address, 'Registered address') }}, is the data controller. Contact us about your data at {{ ph(biz.contact_email, 'Support email') }}.</p>
+<h2>What we collect</h2>
+<ul><li><b>Account details:</b> name, email, date of birth, county and a securely hashed password (we never store it in plain text).</li>
+<li><b>Entries and orders:</b> competitions entered, ticket numbers, amounts paid and refunded, and instant and main-draw wins.</li>
+<li><b>Payments:</b> card payments are handled by Stripe. DrawDrop never sees or stores your full card number.</li>
+<li><b>Safer-play settings:</b> spending limits and account breaks.</li>
+<li><b>Technical data:</b> our hosting provider keeps standard server logs (such as IP address and pages requested) for security.</li>
+<li><b>Identity checks:</b> before a prize is paid, we check your age and identity. {{ ph('', 'Name of ID verification provider, once chosen') }}</li></ul>
+<h2>Why we use it</h2>
+<table class="specs"><tr><td>Running your account and entries, issuing tickets, running draws and paying prizes</td><td>Performing our contract with you</td></tr>
+<tr><td>Age and identity checks, financial records, and any regulatory requirements</td><td>Legal obligation</td></tr>
+<tr><td>Preventing fraud and keeping DrawDrop secure</td><td>Legitimate interests</td></tr>
+<tr><td>Safer-play tools and limits</td><td>Legal obligation and legitimate interests</td></tr>
+<tr><td>Marketing emails, and showing your name if you win</td><td>Your consent, which you can withdraw at any time in Account &amp; safety</td></tr></table>
+<h2>Who we share it with</h2>
+<ul><li><b>Stripe:</b> payment processing and fraud prevention.</li>
+<li><b>Render:</b> hosting for the website and database.</li>
+<li><b>Resend:</b> sending account and order emails.</li>
+<li><b>Google Fonts:</b> loading the fonts on our pages, which shares your IP address with Google.</li>
+<li>Professional advisers, and authorities where the law requires it.</li></ul>
+<p>Some of these providers may process data outside the European Economic Area. Where they do, we rely on safeguards approved under the GDPR, such as Standard Contractual Clauses. {{ ph('', 'Confirm server regions with each provider') }}</p>
+<h2>How long we keep it</h2>
+<p>{{ ph('', 'Retention periods, e.g. account data while your account is open; order and prize records for 6 years after the end of the financial year, for tax and accounting') }}</p>
+<h2>Your rights</h2>
+<p>You can ask to access, correct or delete your data, restrict or object to how we use it, or receive it in a portable format. You can withdraw consent at any time. Email {{ ph(biz.contact_email, 'Support email') }}. We'll reply within one month.</p>
+<p>If you're unhappy with how we handle your data, you can complain to the Data Protection Commission at <a href="https://www.dataprotection.ie" target="_blank" rel="noopener">dataprotection.ie</a>.</p>
+<h2>Under 18s</h2><p>DrawDrop is for adults only. We don't knowingly collect data from anyone under 18, and we close any such account we find.</p>
+<p>See also our <a href="/cookies">Cookie policy</a>.</p>{% endblock %}

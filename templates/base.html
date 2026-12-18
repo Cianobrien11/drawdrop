@@ -1,8 +1,15 @@
 <!DOCTYPE html><html lang="en-IE"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}DrawDrop · Prize competitions{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
-<body class="{% block bodyclass %}{% endblock %}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#14062E">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="DrawDrop">
+<script>try{if(navigator.standalone||matchMedia('(display-mode: standalone)').matches)document.documentElement.classList.add('standalone')}catch(e){}</script>
+</head>
+<body class="{% block bodyclass %}{% endblock %} {{ 'is-admin-page' if request.path.startswith('/admin') }}">
 {% if stripe_test %}<div class="demo">TEST MODE · pay with card 4242 4242 4242 4242, any future date, any CVC · no real money is taken</div>{% elif stripe_on %}<div class="demo" style="display:none"></div>{% else %}<div class="demo">DEMO SITE · test data only · no real payments, prizes or draws</div>{% endif %}
 <header><div class="wrap nav">
   <a href="/" class="logo">Draw<span>Drop</span></a>
@@ -23,15 +30,42 @@
 </div></header>
 <div class="wrap">{% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}</div>
 {% block body %}{% endblock %}
+{% set p = request.path %}
+<nav class="tabbar" aria-label="App navigation">
+ <a href="/" class="{{ 'on' if p=='/' }}"><i>⌂</i>Home</a>
+ <a href="/competitions" class="{{ 'on' if p.startswith('/competitions') or p.startswith('/comp/') }}"><i>🎁</i>Prizes</a>
+ <a href="/account?tab=tickets" class="{{ 'on' if p.startswith('/account') and request.args.get('tab','tickets')=='tickets' }}"><i>🎟</i>Tickets{% if my_count %}<em>{{ my_count if my_count < 1000 else '999+' }}</em>{% endif %}</a>
+ <a href="/winners" class="{{ 'on' if p.startswith('/winners') or p.startswith('/draws') }}"><i>🏆</i>Winners</a>
+ <a href="{{ '/account?tab=safety' if user else '/login' }}" class="{{ 'on' if (p.startswith('/account') and request.args.get('tab')=='safety') or p in ['/login','/register'] }}"><i>👤</i>{{ 'Account' if user else 'Log in' }}</a>
+</nav>
+<div class="install" id="installBar" hidden><span><b>Get the DrawDrop app</b><small id="installHint">Add it to your home screen for one-tap entry.</small></span>
+ <button class="btn" id="installBtn">Install</button><button class="x" aria-label="Close" onclick="hideInstall()">×</button></div>
 <footer><div class="wrap"><div class="fgrid">
-  <div><a href="/" class="logo">Draw<span>Drop</span></a><p>Prize competitions with a fixed number of entries, a skill question and draws streamed live.</p></div>
-  <div><b style="color:#fff">Play</b><a href="/competitions">All competitions</a><a href="/draws">Live draw centre</a><a href="/winners">Winners</a><a href="/how-it-works">How it works</a></div>
-  <div><b style="color:#fff">Account</b><a href="/account?tab=tickets">My tickets</a><a href="/account?tab=safety">Limits &amp; self-exclusion</a><a href="/how-it-works#faq">FAQs</a><a href="/how-it-works#terms">Terms (draft)</a></div>
+  <div><a href="/" class="logo">Draw<span>Drop</span></a><p>Prize competitions with a fixed number of entries, a skill question and live, checkable draws.</p>
+  {% if biz.contact_email %}<p>Help: <a href="mailto:{{ biz.contact_email }}" style="display:inline">{{ biz.contact_email }}</a></p>{% endif %}</div>
+  <div><b style="color:#fff">Play</b><a href="/competitions">All competitions</a><a href="/draws">Live draw centre</a><a href="/winners">Winners</a><a href="/how-it-works">How it works</a><a href="/faq">FAQs</a></div>
+  <div><b style="color:#fff">Rules &amp; safety</b><a href="/terms">Competition terms</a><a href="/free-entry">Free postal entry</a><a href="/responsible-play">Responsible play</a><a href="/privacy">Privacy policy</a><a href="/cookies">Cookie policy</a><a href="/complaints">Complaints &amp; contact</a></div>
 </div>
-<div class="legal">18+ only. Play responsibly – set a monthly limit or take a break any time in Account &amp; safety. Free help: Gamblers Anonymous Ireland and the HSE problem gambling helpline.<br>
-<b>Launch requirement, not a disclaimer:</b> this is a prototype. Before taking real money DrawDrop needs Irish legal advice on its classification and any licence under the Gambling Regulation Act 2024 (prize values above the standard €5,000 marketing-lottery limit are a key issue), proper age and ID verification, a payment provider, final terms, a complaints process and responsible-gambling controls.</div>
+<div class="legal"><b>18+ only.</b> Play responsibly: set a monthly limit or take a break any time in Account &amp; safety. Free, confidential help: National problem gambling helpline <a href="tel:1800936725" style="display:inline">1800 936 725</a> · <a href="/responsible-play" style="display:inline">more support</a>.<br>
+{% if biz.company_name %}{{ biz.trading_name or 'DrawDrop' }} is a trading name of {{ biz.company_name }}{% if biz.company_number %}, registered in Ireland no. {{ biz.company_number }}{% endif %}{% if biz.address %}, {{ biz.address }}{% endif %}.{% if biz.licence %} {{ biz.licence }}{% endif %}<br>{% endif %}
+{% if biz.terms_reviewed != '1' %}<b>Prototype:</b> DrawDrop doesn't take real money yet. Before launch it needs Irish legal advice on licensing under the Gambling Regulation Act 2024, approved terms, ID checks and a live payment provider.{% endif %}</div>
 </div></footer>
+<div class="cookiebar" id="cookieBar" hidden><span>We only use essential cookies to keep you logged in and your payments secure. No tracking or ads. <a href="/cookies">Cookie policy</a></span><button class="btn" onclick="cookieAccept()">OK</button></div>
+<script>function cookieOk(){try{return !!localStorage.getItem('dd_cookie_ok')}catch(e){return true}}
+function cookieAccept(){try{localStorage.setItem('dd_cookie_ok','1')}catch(e){}document.getElementById('cookieBar').hidden=true}
+if(!cookieOk()&&!location.pathname.startsWith('/admin'))document.getElementById('cookieBar').hidden=false;</script>
 <script>document.querySelectorAll('[data-end]').forEach(function(el){var end=+el.dataset.end;function t(){var ms=Math.max(0,end-Date.now());var v=[ms/864e5,ms%864e5/36e5,ms%36e5/6e4,ms%6e4/1e3].map(Math.floor);
 el.innerHTML=['Days','Hours','Mins','Secs'].map(function(l,i){return '<div><b>'+String(v[i]).padStart(2,'0')+'</b><small>'+l+'</small></div>'}).join('')}t();setInterval(t,1000)});</script>
 {% block scripts %}{% endblock %}
+<script>
+addEventListener('load',function(){try{if('serviceWorker' in navigator&&window.isSecureContext){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(function(){})}}catch(e){}});
+var deferred=null,bar=document.getElementById('installBar');
+function hideInstall(){bar.hidden=true;try{localStorage.setItem('dd_install_hide',Date.now())}catch(e){}}
+function canNag(){try{return Date.now()-(+localStorage.getItem('dd_install_hide')||0)>7*864e5}catch(e){return true}}
+var standalone=document.documentElement.classList.contains('standalone'), mobile=matchMedia('(max-width:860px)').matches;
+addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;if(mobile&&!standalone&&canNag()&&cookieOk())bar.hidden=false});
+document.getElementById('installBtn').onclick=function(){if(deferred){deferred.prompt();deferred.userChoice.then(function(){bar.hidden=true;deferred=null})}else{hideInstall()}};
+var ios=/iphone|ipad|ipod/i.test(navigator.userAgent)&&!window.MSStream;
+if(ios&&!standalone&&mobile&&canNag()&&cookieOk()){document.getElementById('installHint').textContent='Tap the Share button, then "Add to Home Screen".';document.getElementById('installBtn').textContent='Got it';bar.hidden=false}
+</script>
 </body></html>

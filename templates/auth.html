@@ -14,7 +14,7 @@
 <div><label>County</label><select name="county" required><option value="">Choose…</option>{% for c in counties %}<option {{ 'selected' if f.get('county')==c }}>{{c}}</option>{% endfor %}</select></div></div>
 <label>Password</label><input name="password" type="password" autocomplete="new-password" required>
 <label>Confirm password</label><input name="password2" type="password" autocomplete="new-password" required>
-<label class="check"><input type="checkbox" name="terms" {{ 'checked' if f.get('terms') }}> I'm 18 or over and accept the terms and privacy policy. I understand ID checks may be needed before a prize is paid.</label>
+<label class="check"><input type="checkbox" name="terms" {{ 'checked' if f.get('terms') }}> I'm 18 or over and accept the <a href="/terms" target="_blank">competition terms</a> and <a href="/privacy" target="_blank">privacy policy</a>. I understand ID checks may be needed before a prize is paid.</label>
 <label class="check"><input type="checkbox" name="publish" {{ 'checked' if f.get('publish') }}> If I win, DrawDrop may show my first name and county on the Winners page. (Optional, and you can change it later.)</label>
 <label class="check"><input type="checkbox" name="marketing" {{ 'checked' if f.get('marketing') }}> Email me about new competitions. (Optional)</label>
 <button class="btn block">Create account</button>

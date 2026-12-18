@@ -1,0 +1,21 @@
+{% extends "legal/_layout.html" %}{% block doc %}
+<p class="lead-p">Prize competitions should be fun. Only spend what you can afford to lose, and never chase losses.</p>
+<h2>Tools in your account</h2>
+<div class="rp-grid">
+<div><h3>Monthly spending limit</h3><p>Set a cap on how much you can spend each calendar month. Lowering it works straight away. Raising or removing it takes 24 hours and has to be requested from support, so it's never an impulse decision.</p></div>
+<div><h3>Take a break</h3><p>Pause your account for 24 hours, 7 days, 30 days, 6 months or a year. You won't be able to enter anything until the break ends, and it can't be cancelled early.</p></div>
+<div><h3>Your history</h3><p>Order history shows everything you've spent and won, so you always know where you stand.</p></div></div>
+<p><a class="btn" href="{{ '/account?tab=safety' if user else '/login?next=/account%3Ftab%3Dsafety' }}">Set a limit or take a break</a></p>
+<h2>Is it still fun?</h2>
+<p>It might be time to take a break or talk to someone if you:</p>
+<ul><li>spend more than you planned, or more than you can afford</li><li>enter to win back money you've spent</li>
+<li>borrow money, or skip bills, to keep entering</li><li>feel anxious, guilty or irritable about it</li><li>hide how much you spend from people close to you</li></ul>
+<h2>Free, confidential help</h2>
+<ul class="help"><li><b>National problem gambling helpline</b>: <a href="tel:1800936725">1800 936 725</a> (freephone)</li>
+<li><b>Gamblers Anonymous Ireland</b>: <a href="https://www.gamblersanonymous.ie" target="_blank" rel="noopener">gamblersanonymous.ie</a></li>
+<li><b>Citizens Information</b>: a list of gambling support services at <a href="https://www.citizensinformation.ie/en/health/health-services/addiction-treatment-services/help-for-gambling-addiction/" target="_blank" rel="noopener">citizensinformation.ie</a></li>
+<li>Your GP can also refer you to local support.</li></ul>
+<h2>Blocking gambling</h2>
+<p>Many banking apps let you block gambling payments on your card, and gambling-blocking apps can stop access on your devices. If you'd like your DrawDrop account closed permanently, contact support.</p>
+<h2>Under 18s</h2>
+<p>You must be 18 or over to use DrawDrop. We check age and identity before paying any prize. If you share a device with children, consider parental-control software.</p>{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "legal/_layout.html" %}{% from "_macros.html" import ph %}{% block doc %}
+<h2>Contact us</h2>
+<p>Email {{ ph(biz.contact_email, 'Support email') }}{% if biz.support_phone %} or call {{ biz.support_phone }}{% endif %}. Please include your order number (it starts with DD-) if it's about an order.</p>
+<p>{{ ph(biz.company_name, 'Registered company name') }}, {{ ph(biz.address, 'Registered address') }}</p>
+<h2>Making a complaint</h2>
+<ol><li>Email us with "Complaint" in the subject, what happened, and your order number if you have one.</li>
+<li>We'll acknowledge it within 2 working days.</li>
+<li>We'll send you a full response within 14 days. If we need longer, we'll tell you why and when to expect it.</li>
+<li>If you're not happy with our response, ask for it to be reviewed by a manager.</li></ol>
+<p>If you're still not satisfied after that, you may be able to refer your complaint to {{ ph('', 'the regulator or independent dispute resolution body, once confirmed') }}.</p>
+<p>For general information about your consumer rights, see the Competition and Consumer Protection Commission at <a href="https://www.ccpc.ie" target="_blank" rel="noopener">ccpc.ie</a>.</p>
+<p>Making a complaint never affects your legal rights.</p>{% endblock %}

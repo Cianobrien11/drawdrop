@@ -25,3 +25,14 @@ Without STRIPE_SECRET_KEY the app runs in demo mode (no charge).
    Events: checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.expired
    Copy the signing secret (whsec_...) into STRIPE_WEBHOOK_SECRET.
 Test card: 4242 4242 4242 4242, any future date, any CVC. Declined: 4000 0000 0000 0002.
+
+
+## Email (Resend)
+Set RESEND_API_KEY (re_...) and SITE_URL on Render. Optional EMAIL_FROM once your domain is verified in Resend.
+With the test sender onboarding@resend.dev you can only email the address your Resend account uses.
+Emails sent: verification, password reset, order receipt (with ticket numbers & instant wins), refund,
+draw extended, draw result, winner. All are logged at /admin/settings.
+
+## Installable app
+The site is a PWA: /manifest.webmanifest + /sw.js. On Android Chrome an Install bar appears;
+on iPhone use Share > Add to Home Screen. Phones get a bottom tab bar.

@@ -15,7 +15,7 @@
   </div>
   <a class="vstage" href="/comp/{{ c.id }}" aria-label="{{ c.title }}">
     <div class="vring"></div><div class="vring r2"></div><div class="vfloor"></div>
-    {% if c.id == 1 %}<img class="vcar" src="{{ url_for('static', filename='prizes/range-rover-cutout.png') }}" alt="{{ c.title }}">
+    {% if c.image_list and c.image_list[0].endswith('/static/prizes/range-rover.jpg') %}<img class="vcar" src="{{ url_for('static', filename='prizes/range-rover-cutout.png') }}" alt="{{ c.title }}">
     {% elif c.image_list %}<img class="vcar boxed" src="{{ c.image_list[0] }}" alt="{{ c.title }}">{% endif %}
     <div class="vbig"><small>THIS WEEK'S</small><b>BIG<br>WIN</b><span>{% if c.cash_alt %}or {{ c.cash_alt|money }} cash{% else %}Be the next{% endif %}</span></div>
     {% if c.retail_value %}<div class="vvalue">Worth <b>{{ c.retail_value|money }}</b></div>{% endif %}

@@ -1,0 +1,25 @@
+{% extends "admin/_layout.html" %}{% from "admin/_status.html" import ostatus %}{% block admin %}
+<h1 class="adm-h">{{ u.name }}{% if u.is_admin %} <span class="st info">Staff</span>{% endif %}</h1>
+<p class="adm-sub">{{ u.email }} · {{ u.county or 'no county' }} · joined {{ (u.created or '')[:10] }}</p>
+<div class="g2 cards2"><div class="light"><h2>Account</h2><table class="specs">
+<tr><td>Date of birth</td><td>{{ u.dob or 'Not given' }}</td></tr>
+<tr><td>Email</td><td>{{ 'Verified' if u.email_verified else 'Not verified' }}</td></tr>
+<tr><td>Show name if they win</td><td>{{ 'Yes' if u.publish_consent else 'No' }}</td></tr>
+<tr><td>Marketing emails</td><td>{{ 'Yes' if u.marketing else 'No' }}</td></tr>
+<tr><td>Spent this month</td><td>{{ spent|money(2) }}{% if u.monthly_limit %} of {{ u.monthly_limit|money }} limit{% endif %}</td></tr>
+<tr><td>Paused until</td><td>{{ u.excluded_until[:10] if u.excluded_until else '–' }}</td></tr></table>
+<div class="actions" style="margin-top:12px">{% if not u.email_verified %}<form method="post"><input type="hidden" name="action" value="verify"><button class="small-btn">Mark email verified</button></form>{% endif %}
+<form method="post"><input type="hidden" name="action" value="reset"><button class="small-btn">Send password reset</button></form></div></div>
+<div class="light"><h2>Safer play</h2>
+<form method="post" class="adm-form"><input type="hidden" name="action" value="limit"><label>Monthly spend limit (€), blank for none<input name="monthly_limit" type="number" min="1" value="{{ '%d'|format(u.monthly_limit) if u.monthly_limit else '' }}"></label><button class="small-btn">Save limit</button></form>
+<form method="post" class="adm-form" style="margin-top:10px"><input type="hidden" name="action" value="exclude"><label>Pause account<select name="days"><option value="0">Remove pause</option><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option><option value="180">6 months</option><option value="365">1 year</option></select></label><button class="small-btn">Apply</button></form>
+<p class="fine">Use these when a customer asks support to raise their limit (after the 24-hour cooling-off period) or wants a break.</p></div></div>
+<div class="light"><h2>Entries</h2><table class="t"><tr><th>Competition</th><th>Status</th><th style="text-align:right">Tickets</th></tr>{% for t in tickets %}<tr><td><a href="/admin/comp/{{ t.id }}">{{ t.title }}</a></td><td>{{ t.status }}</td><td class="n">{{ t.n }}</td></tr>{% else %}<tr><td colspan="3">No entries.</td></tr>{% endfor %}</table></div>
+<div class="light"><h2>Wins</h2><table class="t"><tr><th>Prize</th><th>Type</th><th style="text-align:right">Ticket</th><th>Payout</th></tr>
+{% for w in wins %}<tr><td class="won">{{ w.title }}</td><td>Main draw</td><td class="n">#{{ w.winner_ticket }}</td><td>{{ 'Contacted' if w.winner_contacted_at else 'Not contacted' }}</td></tr>{% endfor %}
+{% for w in iws %}<tr><td class="won">{{ w.prize }} <small>({{ w.title }})</small></td><td>Instant</td><td class="n">#{{ w.number }}</td><td>{{ w.payout_status or 'pending' }}</td></tr>{% endfor %}
+{% if not wins and not iws %}<tr><td colspan="4">No wins.</td></tr>{% endif %}</table></div>
+<div class="light"><h2>Orders</h2><table class="t"><tr><th>Order</th><th>When</th><th>Competition</th><th style="text-align:right">Total</th><th>Status</th></tr>
+{% for o in orders %}<tr><td><a href="/admin/orders/{{ o.id }}">DD-{{ '%05d'|format(o.id) }}</a></td><td>{{ o.created[:16].replace('T',' ') }}</td><td>{{ o.title }}</td><td class="n">{{ o.total|money(2) }}</td><td>{{ ostatus(o.status) }}</td></tr>{% else %}<tr><td colspan="5">No orders.</td></tr>{% endfor %}</table></div>
+<div class="light"><h2>Emails sent</h2><table class="t"><tr><th>When</th><th>Subject</th><th>Result</th></tr>{% for e in emails %}<tr><td>{{ e.created[:16].replace('T',' ') }}</td><td>{{ e.subject }}</td><td>{{ e.status }}</td></tr>{% else %}<tr><td colspan="3">None.</td></tr>{% endfor %}</table></div>
+{% endblock %}

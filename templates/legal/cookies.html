@@ -1,0 +1,15 @@
+{% extends "legal/_layout.html" %}{% block doc %}
+<p>DrawDrop only uses what it needs to work. There are <b>no advertising, tracking or analytics cookies</b>.</p>
+<h2>What we store on your device</h2>
+<table class="specs">
+<tr><td><code>session</code> cookie</td><td>Keeps you logged in and protects your account and checkout. Strictly necessary. Removed when you log out or close your browser.</td></tr>
+<tr><td><code>dd_cookie_ok</code> (local storage)</td><td>Remembers that you've seen the cookie notice.</td></tr>
+<tr><td><code>dd_install_hide</code> (local storage)</td><td>Remembers if you dismissed the "install the app" message, for 7 days.</td></tr>
+<tr><td>App cache (service worker)</td><td>Stores the offline page, our stylesheet and some images so the app loads quickly. It never stores your tickets or payment details.</td></tr></table>
+<p>Because these are strictly necessary for the site to work, we don't need to ask for consent, but we want you to know about them.</p>
+<h2>Third parties</h2>
+<ul><li><b>Stripe</b> sets its own cookies on its secure payment page to prevent fraud. See Stripe's privacy policy.</li>
+<li><b>Google Fonts</b>: our pages load fonts from Google, which receives your IP address. It doesn't set cookies for this.</li></ul>
+<h2>Managing cookies</h2>
+<p>You can delete or block cookies in your browser settings. If you block the session cookie, you won't be able to log in.</p>
+<p>See our <a href="/privacy">Privacy policy</a> for more.</p>{% endblock %}

@@ -1,10 +1,13 @@
-import os, random, secrets, sqlite3
+import os, json, random, secrets, sqlite3, threading, urllib.request, urllib.error
 from datetime import datetime, timedelta, timezone, date
 from functools import wraps
-from flask import Flask, render_template, request, redirect, url_for, session, flash, g, abort
+from flask import Flask, render_template, request, redirect, url_for, session, flash, g, abort, has_request_context
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024   # photo uploads   # correct https links behind Render's proxy
 app.secret_key = os.environ.get("SECRET_KEY", "dev-change-me")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 PG = DATABASE_URL.startswith(("postgres://", "postgresql://"))
@@ -17,6 +20,10 @@ STRIPE_ON = STRIPE_SECRET_KEY.startswith(("sk_test_", "sk_live_"))
 if STRIPE_ON:
     import stripe
     stripe.api_key = STRIPE_SECRET_KEY
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
+EMAIL_FROM = os.environ.get("EMAIL_FROM", "DrawDrop <onboarding@resend.dev>")
+SITE_URL = os.environ.get("SITE_URL", "").rstrip("/")
+EMAIL_ON = bool(RESEND_API_KEY)
 # With no email service connected, verification/reset links are shown on screen (demo only).
 DEMO_EMAIL = os.environ.get("DEMO_EMAIL", "1") == "1"
 COUNTIES = ["Carlow","Cavan","Clare","Cork","Donegal","Dublin","Galway","Kerry","Kildare","Kilkenny","Laois","Leitrim",
@@ -61,7 +68,7 @@ class DB:
     def _sql(self, q):
         if PG:
             q = (q.replace("?", "%s").replace("GROUP_CONCAT(t.number)", "string_agg(t.number::text, ',')")
-                  .replace("INTEGER PRIMARY KEY", "SERIAL PRIMARY KEY"))
+                  .replace("INTEGER PRIMARY KEY", "SERIAL PRIMARY KEY").replace(" BLOB", " BYTEA"))
         return q
     def execute(self, q, params=()):
         cur = self.conn.cursor(); cur.execute(self._sql(q), tuple(params)); return Result(cur)
@@ -92,6 +99,9 @@ SCHEMA = [
     user_id INT, won_at TEXT, UNIQUE(comp_id, number))""",
  """CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY, comp_id INT, user_id INT, number INT, bought TEXT,
     UNIQUE(comp_id, number))""",
+ "CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)",
+ "CREATE TABLE IF NOT EXISTS images(id INTEGER PRIMARY KEY, comp_id INT, mime TEXT, data BLOB, created TEXT)",
+ """CREATE TABLE IF NOT EXISTS email_log(id INTEGER PRIMARY KEY, to_addr TEXT, subject TEXT, status TEXT, created TEXT)""",
  """CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, user_id INT, comp_id INT, qty INT, unit_price REAL,
     total REAL, status TEXT, created TEXT)""",
 ]
@@ -104,6 +114,8 @@ MIGRATIONS = [
  ("comps","retail_value","REAL"),("comps","cash_alt","REAL"),("comps","description","TEXT"),("comps","specs","TEXT"),
  ("comps","images","TEXT"),("comps","featured","INT DEFAULT 0"),("comps","min_sell_pct","INT DEFAULT 0"),
  ("comps","winner_photo","TEXT"),
+ ("comps","winner_published","INT DEFAULT 0"),("comps","winner_contacted_at","TEXT"),("comps","admin_note","TEXT"),
+ ("comps","extended_at","TEXT"),("instant_wins","payout_status","TEXT DEFAULT 'pending'"),
  ("orders","stripe_session","TEXT"),("orders","payment_intent","TEXT"),("orders","refunded","REAL DEFAULT 0"),
  ("orders","receipt_url","TEXT"),("orders","fulfilled_at","TEXT"),("orders","note","TEXT"),("tickets","order_id","INT"),
 ]
@@ -199,6 +211,108 @@ def parse_prizes(text):
         else: out.append((line, 1))
     return out
 
+# ---------- email ----------
+def site_root():
+    if SITE_URL: return SITE_URL
+    return request.url_root.rstrip("/") if has_request_context() else ""
+
+def log_email(to, subject, status):
+    try:
+        d = DB()
+        d.execute("INSERT INTO email_log(to_addr,subject,status,created) VALUES(?,?,?,?)", (to, subject, status[:250], utcnow().isoformat()))
+        d.commit(); d.close()
+    except Exception:
+        app.logger.exception("couldn't log email")
+
+def _deliver(to, subject, html):
+    try:
+        req = urllib.request.Request("https://api.resend.com/emails", method="POST",
+            data=json.dumps({"from": EMAIL_FROM, "to": [to], "subject": subject, "html": html}).encode(),
+            headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json", "User-Agent": "DrawDrop/1.0"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            log_email(to, subject, f"sent ({r.status})")
+    except urllib.error.HTTPError as e:
+        log_email(to, subject, f"failed {e.code}: {e.read()[:180].decode(errors='ignore')}")
+    except Exception as e:
+        log_email(to, subject, f"failed: {e}")
+
+def send_email(to, subject, template, **ctx):
+    """Render templates/email/<template>.html and send it with Resend in the background."""
+    if not to: return False
+    html = render_template(f"email/{template}.html", subject=subject, site=site_root(), **ctx)
+    if not EMAIL_ON:
+        log_email(to, subject, "not sent: RESEND_API_KEY not set"); print(f"[email to {to}] {subject}", flush=True)
+        return False
+    threading.Thread(target=_deliver, args=(to, subject, html), daemon=True).start()
+    return True
+
+def entrant_users(cid):
+    return db().execute("""SELECT DISTINCT u.id, u.email, u.first_name FROM tickets t JOIN users u ON u.id=t.user_id
+                           WHERE t.comp_id=?""", (cid,)).fetchall()
+
+# ---------- business settings ----------
+BIZ_FIELDS = [
+ ("trading_name", "Trading name", "DrawDrop"),
+ ("company_name", "Registered company name", ""),
+ ("company_number", "CRO company number", ""),
+ ("address", "Registered address", ""),
+ ("contact_email", "Customer support email", ""),
+ ("support_phone", "Support phone (optional)", ""),
+ ("postal_address", "Postal entry address", ""),
+ ("eligible", "Who can enter", "Residents of the Republic of Ireland aged 18 or over"),
+ ("licence", "Licence or authorisation details", ""),
+ ("claim_days", "Days a winner has to reply before a redraw", "14"),
+ ("legal_updated", "Legal pages last updated", "Draft, December 2026"),
+]
+def get_biz():
+    if "biz" not in g:
+        vals = {k: v for k, _, v in BIZ_FIELDS}; vals["terms_reviewed"] = ""
+        try:
+            for r in db().execute("SELECT k, v FROM settings").fetchall():
+                vals[r["k"]] = r["v"]
+        except Exception:
+            db().rollback()
+        g.biz = vals
+    return g.biz
+
+def set_setting(k, v):
+    if db().execute("UPDATE settings SET v=? WHERE k=?", (v, k)).rowcount == 0:
+        db().execute("INSERT INTO settings(k, v) VALUES(?, ?)", (k, v))
+    g.pop("biz", None)
+
+# ---------- prize photos (stored in the database so they survive redeploys) ----------
+MAX_PHOTOS = 8
+def save_uploads(cid, files):
+    """Resize uploaded photos to max 1600px JPEG, store them, return their /img/<id> URLs."""
+    from PIL import Image, ImageOps
+    import io
+    urls, bad = [], []
+    for f in files:
+        if not f or not f.filename: continue
+        try:
+            im = ImageOps.exif_transpose(Image.open(f.stream))
+            if im.mode in ("RGBA", "LA", "P"):
+                bg = Image.new("RGB", im.size, (20, 6, 46)); im = im.convert("RGBA"); bg.paste(im, mask=im.split()[3]); im = bg
+            im = im.convert("RGB"); im.thumbnail((1600, 1600))
+            buf = io.BytesIO(); im.save(buf, "JPEG", quality=84, optimize=True, progressive=True)
+            db().execute("INSERT INTO images(comp_id, mime, data, created) VALUES(?,?,?,?)",
+                         (cid, "image/jpeg", buf.getvalue(), utcnow().isoformat()))
+            urls.append(f"/img/{db().execute('SELECT MAX(id) FROM images').fetchone()[0]}")
+        except Exception:
+            bad.append(f.filename)
+    if bad: flash(f"These files couldn't be read as photos: {', '.join(bad)}")
+    return urls
+
+@app.route("/img/<int:iid>")
+def image(iid):
+    r = db().execute("SELECT mime, data FROM images WHERE id=?", (iid,)).fetchone()
+    if not r: abort(404)
+    resp = app.response_class(bytes(r["data"]), mimetype=r["mime"])
+    resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return resp
+
+SAMPLE_TITLES = [x["title"] for x in SEED]
+
 # ---------- helpers ----------
 def current_user():
     uid = session.get("uid")
@@ -232,7 +346,7 @@ def dt(v):
 def inject():
     u = current_user(); n = 0
     if u: n = db().execute("SELECT COUNT(*) FROM tickets WHERE user_id=?", (u["id"],)).fetchone()[0]
-    return dict(user=u, my_count=n, grads=GRADS, counties=COUNTIES, stripe_on=STRIPE_ON,
+    return dict(user=u, my_count=n, grads=GRADS, counties=COUNTIES, stripe_on=STRIPE_ON, nl="\n", now_iso=utcnow().isoformat(), biz=get_biz(),
                 stripe_test=STRIPE_SECRET_KEY.startswith("sk_test_"))
 
 def login_required(f):
@@ -260,6 +374,10 @@ def decorate(c):
     c["ends_ms"] = int(end.replace(tzinfo=timezone.utc).timestamp() * 1000)
     c["secs_left"] = ms
     if c["status"] == "drawn": c["when"] = "Drawn"
+    elif c["status"] == "draft": c["when"] = "Draft"
+    elif c["status"] == "cancelled": c["when"] = "Cancelled"
+    elif c["status"] == "paused": c["when"] = "Paused"
+    elif c["status"] == "archived": c["when"] = "Archived"
     elif c["left"] <= 0: c["when"] = "Sold out"
     elif ms <= 0: c["when"] = "Closed"
     elif ms < 3600*6: c["when"] = "Ending soon"
@@ -278,8 +396,9 @@ def iw_summary(cid):
     return db().execute("""SELECT prize, COUNT(*) total, SUM(CASE WHEN user_id IS NULL THEN 1 ELSE 0 END) remaining
         FROM instant_wins WHERE comp_id=? GROUP BY prize ORDER BY COUNT(*)""", (cid,)).fetchall()
 
-def all_comps():
-    return [decorate(r) for r in db().execute("SELECT * FROM comps WHERE status!='archived' ORDER BY ends_at").fetchall()]
+def all_comps(include_drafts=False):
+    sql = "SELECT * FROM comps WHERE status!='archived'" + ("" if include_drafts else " AND status!='draft'") + " ORDER BY ends_at"
+    return [decorate(r) for r in db().execute(sql).fetchall()]
 
 # ---------- public pages ----------
 @app.route("/")
@@ -331,6 +450,7 @@ def competitions():
 def comp(cid):
     r = db().execute("SELECT * FROM comps WHERE id=?", (cid,)).fetchone()
     if not r: abort(404)
+    if r["status"] == "draft" and not (current_user() and current_user()["is_admin"]): abort(404)
     c = decorate(r)
     u = current_user()
     mine = db().execute("SELECT COUNT(*) FROM tickets WHERE comp_id=? AND user_id=?", (cid, u["id"])).fetchone()[0] if u else 0
@@ -397,11 +517,11 @@ def month_spend(uid):
     start = utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
     recent = (utcnow() - timedelta(minutes=35)).isoformat()
     return db().execute("""SELECT COALESCE(SUM(total - COALESCE(refunded,0)),0) FROM orders WHERE user_id=? AND created>=?
-        AND (status IN ('paid','demo','demo – not charged','paid – part refunded') OR (status='pending' AND created>=?))""",
+        AND (status IN ('paid','demo','demo – not charged','paid – part refunded','part refunded','refunded','demo – refunded') OR (status='pending' AND created>=?))""",
         (uid, start, recent)).fetchone()[0]
 
 # ---------- payments ----------
-def fulfil_order(oid, demo=False, payment_intent=None):
+def fulfil_order(oid, demo=False, payment_intent=None, status_override=None):
     """Turn a paid order into ticket numbers. Safe to call more than once (webhook + success page)."""
     d = DB()
     try:
@@ -414,21 +534,31 @@ def fulfil_order(oid, demo=False, payment_intent=None):
         taken = {x[0] for x in d.execute("SELECT number FROM tickets WHERE comp_id=?", (c["id"],))}
         mine = d.execute("SELECT COUNT(*) FROM tickets WHERE comp_id=? AND user_id=?", (c["id"], o["user_id"])).fetchone()[0]
         free = [n for n in range(1, c["max_tickets"] + 1) if n not in taken]
-        n = max(0, min(o["qty"], len(free), c["max_per_user"] - mine))
+        n = 0 if c["status"] != "live" else max(0, min(o["qty"], len(free), c["max_per_user"] - mine))
         nums = random.SystemRandom().sample(free, n)
+        won = []
         now = utcnow().isoformat()
         d.executemany("INSERT INTO tickets(comp_id,user_id,number,bought,order_id) VALUES(?,?,?,?,?)",
                       [(c["id"], o["user_id"], x, now, oid) for x in nums])
         if nums:
             ph = ",".join("?" * len(nums))
-            for w in d.execute(f"SELECT id FROM instant_wins WHERE comp_id=? AND user_id IS NULL AND number IN ({ph})", (c["id"], *nums)).fetchall():
-                d.execute("UPDATE instant_wins SET user_id=?, won_at=? WHERE id=?", (o["user_id"], now, w["id"]))
+            for w in d.execute(f"SELECT id,number,prize FROM instant_wins WHERE comp_id=? AND user_id IS NULL AND number IN ({ph})", (c["id"], *nums)).fetchall():
+                d.execute("UPDATE instant_wins SET user_id=?, won_at=?, payout_status='pending' WHERE id=?", (o["user_id"], now, w["id"]))
+                won.append(dict(number=w["number"], prize=w["prize"]))
         short = o["qty"] - n
         refund = round(short * o["unit_price"], 2)
-        status = "demo" if demo else ("paid – part refunded" if short else "paid")
+        status = "demo" if demo else ("refunded" if n == 0 else ("paid – part refunded" if short else "paid"))
+        if status_override: status = status_override if n else status_override + " – not issued"
         d.execute("UPDATE orders SET status=?, qty=?, refunded=?, payment_intent=COALESCE(?,payment_intent), note=? WHERE id=?",
                   (status, n, 0 if demo else refund, payment_intent, f"{short} entries unavailable, refunded" if short else None, oid))
         d.commit()
+        try:
+            cu = d.execute("SELECT email, first_name FROM users WHERE id=?", (o["user_id"],)).fetchone()
+            send_email(cu["email"], (f"⚡ You won {won[0]['prize']}! " if won else "") + f"Your entries for {c['title']}", "receipt",
+                       name=cu["first_name"] or "there", comp=dict(c), nums=sorted(nums), qty=n, unit=o["unit_price"],
+                       total=round(n * o["unit_price"], 2), refund=0 if demo else refund, oid=oid, demo=demo, wins=won, postal=bool(status_override))
+        except Exception:
+            app.logger.exception("receipt email failed for order %s", oid)
         if STRIPE_ON and not demo and payment_intent:
             try:
                 if refund > 0:
@@ -524,7 +654,7 @@ def winners():
     for r in rows:
         w = db().execute("SELECT * FROM users WHERE id=?", (r["uid"],)).fetchone() if r["uid"] else None
         name = public_name(w)
-        if name: out.append(dict(c=decorate(r), name=name))
+        if name and r["winner_published"]: out.append(dict(c=decorate(r), name=name))
     iws = []
     for r in db().execute("""SELECT i.prize,i.number,i.won_at,i.user_id,c.title FROM instant_wins i JOIN comps c ON c.id=i.comp_id
                              WHERE i.user_id IS NOT NULL ORDER BY i.won_at DESC LIMIT 40""").fetchall():
@@ -539,7 +669,8 @@ def draws():
     done = sorted([c for c in comps if c["status"] == "drawn"], key=lambda c: c["drawn_at"] or "", reverse=True)
     for c in done:
         w = db().execute("SELECT * FROM users WHERE id=?", (c["winner_user"],)).fetchone()
-        c["public_winner"] = public_name(w) or "Staff test draw (not a real result)"
+        c["public_winner"] = ((public_name(w) or "Staff test draw (not a real result)")
+                              if (c.get("winner_published") or (w and w["is_admin"])) else "Being confirmed")
     return render_template("draws.html", upcoming=upcoming, done=done)
 
 @app.route("/draws/<int:cid>/verify")
@@ -554,15 +685,48 @@ def verify_draw(cid):
 @app.route("/how-it-works")
 def how(): return render_template("how.html")
 
+# ---------- installable app (PWA) ----------
+@app.route("/manifest.webmanifest")
+def manifest():
+    data = {"name": "DrawDrop prize competitions", "short_name": "DrawDrop", "id": "/", "start_url": "/?source=app",
+            "scope": "/", "display": "standalone", "orientation": "portrait", "background_color": "#14062E",
+            "theme_color": "#14062E", "description": "Win cars, cash, tech and trips.",
+            "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                      {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                      {"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
+    return app.response_class(json.dumps(data), mimetype="application/manifest+json")
+
+@app.route("/sw.js")
+def service_worker():
+    r = app.send_static_file("sw.js")
+    r.headers["Cache-Control"] = "no-cache"; r.headers["Service-Worker-Allowed"] = "/"
+    return r
+
+@app.route("/offline")
+def offline():
+    return render_template("offline.html")
+
+# ---------- legal & trust pages ----------
+LEGAL_PAGES = [("terms", "Competition terms"), ("free-entry", "Free postal entry"), ("privacy", "Privacy policy"),
+               ("cookies", "Cookie policy"), ("responsible-play", "Responsible play"), ("faq", "FAQs"), ("complaints", "Complaints & contact")]
+@app.route("/<any('terms','free-entry','privacy','cookies','responsible-play','faq','complaints'):page>")
+def legal(page):
+    return render_template(f"legal/{page.replace('-', '_')}.html", pages=LEGAL_PAGES, page=page,
+                           title=dict(LEGAL_PAGES)[page])
+
 # ---------- accounts ----------
 def age_from(dob):
     b = date.fromisoformat(dob); t = date.today()
     return t.year - b.year - ((t.month, t.day) < (b.month, b.day))
 
-def send_link(kind, link):
-    # Hook a real email service (e.g. Postmark, SES) in here before launch.
+def send_link(kind, link, to=None, name=""):
     print(f"[email:{kind}] {link}", flush=True)
-    if DEMO_EMAIL: flash(f"Demo mode – no email sent. Your {kind} link: {link}")
+    if to and EMAIL_ON:
+        tpl = "verify" if kind == "verification" else "reset"
+        subj = "Confirm your email for DrawDrop" if tpl == "verify" else "Reset your DrawDrop password"
+        send_email(to, subj, tpl, link=link, name=name or "there")
+    elif DEMO_EMAIL:
+        flash(f"Demo mode – no email sent. Your {kind} link: {link}")
 
 @app.route("/register", methods=["GET","POST"])
 def register():
@@ -593,7 +757,7 @@ def register():
         if errors:
             return render_template("auth.html", mode="register", errors=errors, f=f)
         session["uid"] = db().execute("SELECT id FROM users WHERE email=?", (e,)).fetchone()[0]
-        send_link("verification", url_for("verify_email", token=tok, _external=True))
+        send_link("verification", url_for("verify_email", token=tok, _external=True), to=current_user()["email"], name=current_user()["first_name"])
         flash(f"Welcome, {fn}! Check your email to verify your account.")
         return redirect(url_for("account"))
     return render_template("auth.html", mode="register", errors=[], f={})
@@ -610,7 +774,7 @@ def verify_email(token):
 def resend_verification():
     tok = secrets.token_urlsafe(24)
     db().execute("UPDATE users SET verify_token=? WHERE id=?", (tok, current_user()["id"])); db().commit()
-    send_link("verification", url_for("verify_email", token=tok, _external=True))
+    send_link("verification", url_for("verify_email", token=tok, _external=True), to=current_user()["email"], name=current_user()["first_name"])
     return redirect(url_for("account", tab="safety"))
 
 @app.route("/login", methods=["GET","POST"])
@@ -631,7 +795,7 @@ def forgot():
             tok = secrets.token_urlsafe(24)
             db().execute("UPDATE users SET reset_token=?, reset_expires=? WHERE id=?",
                          (tok, (utcnow()+timedelta(hours=1)).isoformat(), u["id"])); db().commit()
-            send_link("password reset", url_for("reset", token=tok, _external=True))
+            send_link("password reset", url_for("reset", token=tok, _external=True), to=request.form["email"].strip().lower())
         flash("If that email has an account, we've sent a reset link. It works for 1 hour.")
         return redirect(url_for("login"))
     return render_template("auth.html", mode="forgot", errors=[], f={})
@@ -703,32 +867,410 @@ def account():
                            spent=month_spend(u["id"]), live=[t for t in tickets if t["status"] != "drawn"])
 
 # ---------- admin ----------
+PAID = ("paid", "paid – part refunded", "part refunded")
+
+def stripe_refund(o, amount):
+    """Refund `amount` euro of an order. Returns (ok, message)."""
+    if amount <= 0: return False, "Nothing to refund"
+    if o["status"] in ("demo", "demo – not charged") or not o["payment_intent"]:
+        return True, "demo order, no money moved"
+    if not STRIPE_ON: return False, "Stripe isn't connected, so this paid order can't be refunded here"
+    try:
+        stripe.Refund.create(payment_intent=o["payment_intent"], amount=int(round(amount * 100)),
+                             metadata={"order_id": str(o["id"])})
+        return True, "refunded through Stripe"
+    except Exception as e:
+        app.logger.exception("refund failed")
+        return False, f"Stripe refused the refund: {getattr(e, 'user_message', None) or e}"
+
+def refund_order(oid, amount=None, remove_tickets=True, reason=""):
+    o = db().execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
+    if not o: return False, "Order not found"
+    remaining = round(o["total"] - (o["refunded"] or 0), 2)
+    amount = remaining if amount is None else min(round(amount, 2), remaining)
+    ok, msg = stripe_refund(o, amount)
+    if not ok: return False, msg
+    new_ref = round((o["refunded"] or 0) + amount, 2)
+    full = new_ref >= round(o["total"], 2) - 0.001
+    demo = o["status"] in ("demo", "demo – not charged", "demo – refunded")
+    status = ("demo – refunded" if demo else "refunded") if full else "part refunded"
+    db().execute("UPDATE orders SET refunded=?, status=?, note=? WHERE id=?",
+                 (new_ref, status, (reason or "Refunded by DrawDrop")[:200], oid))
+    if full and remove_tickets:
+        db().execute("DELETE FROM tickets WHERE order_id=?", (oid,))
+    db().commit()
+    u = db().execute("SELECT email, first_name FROM users WHERE id=?", (o["user_id"],)).fetchone()
+    c = db().execute("SELECT title FROM comps WHERE id=?", (o["comp_id"],)).fetchone()
+    if u and not demo:
+        send_email(u["email"], f"Refund for your {c['title']} entries", "refund", name=u["first_name"] or "there",
+                   comp_title=c["title"], amount=amount, reason=reason, oid=oid, full=full)
+    return True, f"{money(amount, 2)} {msg}"
+
+def admin_stats():
+    q = lambda sql, *a: db().execute(sql, a).fetchone()[0]
+    today = utcnow().replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    ph = ",".join("?" * len(PAID))
+    return dict(
+        revenue=q(f"SELECT COALESCE(SUM(total - COALESCE(refunded,0)),0) FROM orders WHERE status IN ({ph})", *PAID),
+        today=q(f"SELECT COALESCE(SUM(total - COALESCE(refunded,0)),0) FROM orders WHERE status IN ({ph}) AND created>=?", *PAID, today),
+        refunds=q("SELECT COALESCE(SUM(refunded),0) FROM orders WHERE status NOT LIKE 'demo%'"),
+        orders=q(f"SELECT COUNT(*) FROM orders WHERE status IN ({ph})", *PAID),
+        users=q("SELECT COUNT(*) FROM users WHERE is_admin=0"),
+        pending=q("SELECT COUNT(*) FROM orders WHERE status='pending'"),
+        unfulfilled=q(f"SELECT COUNT(*) FROM orders WHERE status IN ({ph}) AND fulfilled_at IS NULL", *PAID),
+        iw_pending=q("SELECT COUNT(*) FROM instant_wins WHERE user_id IS NOT NULL AND COALESCE(payout_status,'pending')='pending'"),
+        unpublished=q("SELECT COUNT(*) FROM comps WHERE status='drawn' AND COALESCE(winner_published,0)=0"))
+
+def comp_form_errors(f, draft=True):
+    errs = []
+    try:
+        if draft and datetime.fromisoformat(f["ends_at"]) <= utcnow() + timedelta(hours=1): errs.append("The draw date must be at least an hour from now (UTC).")
+    except (KeyError, ValueError): errs.append("Enter a valid draw date and time.")
+    try:
+        if draft and float(f["price"]) <= 0: errs.append("Ticket price must be above zero.")
+        if draft and int(f["max_tickets"]) < 1: errs.append("Total tickets must be at least 1.")
+        if int(f["max_per_user"]) < 1: errs.append("Max per person must be at least 1.")
+        if draft and int(f["max_per_user"]) > int(f["max_tickets"]): errs.append("Max per person can't be more than the total tickets.")
+    except (KeyError, ValueError): errs.append("Price, total tickets and max per person must be numbers.")
+    a, w1, w2 = (f.get("answer","").strip().lower(), f.get("wrong1","").strip().lower(), f.get("wrong2","").strip().lower())
+    if not f.get("question","").strip() or not a or not w1 or not w2: errs.append("Add a question with one correct and two wrong answers.")
+    elif len({a, w1, w2}) < 3: errs.append("The three answers must all be different.")
+    return errs
+
 @app.route("/admin", methods=["GET","POST"])
 @admin_required
 def admin():
     if request.method == "POST":
-        f = request.form
-        ends = datetime.fromisoformat(f["ends_at"])
+        f = request.form; act = f.get("action", "create")
+        if act == "archive_samples":
+            ph = ",".join("?" * len(SAMPLE_TITLES))
+            n = db().execute(f"""UPDATE comps SET status='archived', featured=0 WHERE id<=? AND title IN ({ph})
+                                 AND status IN ('live','paused','draft')""", (len(SEED), *SAMPLE_TITLES)).rowcount
+            db().commit(); flash(f"{n} sample competition{'s' if n != 1 else ''} hidden. Their test orders are still in Orders.")
+            return redirect(url_for("admin"))
+        errs = comp_form_errors(f)
+        if errs:
+            for e in errs: flash(e)
+            return redirect(url_for("admin") + "#create")
         fl = lambda k: float(f[k]) if f.get(k) else None
+        status = "live" if f.get("publish") else "draft"
         db().execute("""INSERT INTO comps(title,category,label,price,max_tickets,max_per_user,ends_at,question,answer,wrong1,wrong2,
-                        retail_value,cash_alt,description,specs,images,featured,min_sell_pct) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (f["title"],f["category"],f["label"][:8].upper(),float(f["price"]),int(f["max_tickets"]),int(f["max_per_user"]),
-             ends.isoformat(),f["question"],f["answer"],f["wrong1"],f["wrong2"],fl("retail_value"),fl("cash_alt"),
-             f.get("description"),f.get("specs","").replace("\r","").replace("\n","|"),
-             f.get("images","").replace("\r","").replace("\n","|"),1 if f.get("featured") else 0,int(f.get("min_sell_pct") or 0)))
-        if f.get("featured"): db().execute("UPDATE comps SET featured=0 WHERE id<>(SELECT MAX(id) FROM comps)")
+                        retail_value,cash_alt,description,specs,images,featured,min_sell_pct,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (f["title"].strip(),f["category"],f["label"][:8].upper(),float(f["price"]),int(f["max_tickets"]),int(f["max_per_user"]),
+             datetime.fromisoformat(f["ends_at"]).isoformat(),f["question"].strip(),f["answer"].strip(),f["wrong1"].strip(),f["wrong2"].strip(),
+             fl("retail_value"),fl("cash_alt"),f.get("description"),f.get("specs","").replace("\r","").replace("\n","|"),
+             f.get("images","").replace("\r","").replace("\n","|"),0,int(f.get("min_sell_pct") or 0),status))
         cid = db().execute("SELECT MAX(id) FROM comps").fetchone()[0]
+        urls = save_uploads(cid, request.files.getlist("photos")[:MAX_PHOTOS])
+        if urls:
+            cur = [x for x in (f.get("images","").replace("\r","").split("\n")) if x.strip()]
+            db().execute("UPDATE comps SET images=? WHERE id=?", ("|".join(urls + cur), cid))
+        if f.get("featured") and status == "live": db().execute("UPDATE comps SET featured=CASE WHEN id=? THEN 1 ELSE 0 END", (cid,))
         try: prizes = parse_prizes(f.get("instant_wins", ""))
         except ValueError: prizes = []; flash("Couldn't read the instant win list, so none were added")
         if prizes: add_instant_wins(db(), cid, int(f["max_tickets"]), prizes)
-        db().commit(); flash("Competition created"); return redirect(url_for("admin"))
-    comps = all_comps()
-    users = db().execute("SELECT COUNT(*) FROM users WHERE is_admin=0").fetchone()[0]
-    revenue = db().execute("""SELECT COALESCE(SUM(total - COALESCE(refunded,0)),0) FROM orders
-        WHERE status IN ('paid','paid – part refunded')""").fetchone()[0]
-    iw_recent = db().execute("""SELECT i.number,i.prize,i.won_at,c.title,u.name FROM instant_wins i JOIN comps c ON c.id=i.comp_id
-        JOIN users u ON u.id=i.user_id ORDER BY i.won_at DESC LIMIT 20""").fetchall()
-    return render_template("admin.html", comps=comps, users=users, revenue=revenue, iw_recent=iw_recent)
+        db().commit()
+        flash("Competition published" if status == "live" else "Saved as a draft. Check it with Preview, then click Publish.")
+        return redirect(url_for("admin_comp", cid=cid))
+    st = admin_stats()
+    recent = db().execute("""SELECT o.*, u.email, c.title FROM orders o JOIN users u ON u.id=o.user_id JOIN comps c ON c.id=o.comp_id
+                             ORDER BY o.created DESC LIMIT 8""").fetchall()
+    comps = all_comps(include_drafts=True)
+    ph = ",".join("?" * len(SAMPLE_TITLES))
+    samples = db().execute(f"SELECT COUNT(*) FROM comps WHERE id<=? AND title IN ({ph}) AND status IN ('live','paused','draft')",
+                           (len(SEED), *SAMPLE_TITLES)).fetchone()[0]
+    emails = db().execute("SELECT * FROM email_log ORDER BY id DESC LIMIT 8").fetchall()
+    return render_template("admin/dashboard.html", st=st, recent=recent, comps=comps, emails=emails, email_on=EMAIL_ON, samples=samples)
+
+@app.route("/admin/orders")
+@admin_required
+def admin_orders():
+    a = request.args; q = a.get("q","").strip().lower(); status = a.get("status","all"); cid = a.get("comp","")
+    sql = """SELECT o.*, u.email, u.name, c.title FROM orders o JOIN users u ON u.id=o.user_id JOIN comps c ON c.id=o.comp_id WHERE 1=1"""
+    args = []
+    if q:
+        sql += " AND (LOWER(u.email) LIKE ? OR LOWER(u.name) LIKE ? OR LOWER(c.title) LIKE ? OR CAST(o.id AS TEXT)=?)"
+        like = "%" + q + "%"; args += [like, like, like, q.replace("dd-","").lstrip("0") or "0"]
+    if status == "problems":
+        sql += " AND ((o.status IN ('paid','paid – part refunded','part refunded') AND o.fulfilled_at IS NULL) OR o.status='failed')"
+    elif status == "refunded": sql += " AND (o.status LIKE ?)"; args.append("%refunded%")
+    elif status == "postal": sql += " AND (o.status LIKE ?)"; args.append("postal%")
+    elif status != "all": sql += " AND o.status=?"; args.append(status)
+    if cid: sql += " AND o.comp_id=?"; args.append(int(cid))
+    rows = db().execute(sql + " ORDER BY o.created DESC LIMIT 300", args).fetchall()
+    comps = db().execute("SELECT id,title FROM comps ORDER BY id DESC").fetchall()
+    return render_template("admin/orders.html", rows=rows, a=a, comps=comps, stripe_test=STRIPE_SECRET_KEY.startswith("sk_test_"))
+
+@app.route("/admin/orders/<int:oid>", methods=["GET","POST"])
+@admin_required
+def admin_order(oid):
+    o = db().execute("""SELECT o.*, u.email, u.name, u.id uid, c.title, c.id cid FROM orders o JOIN users u ON u.id=o.user_id
+                        JOIN comps c ON c.id=o.comp_id WHERE o.id=?""", (oid,)).fetchone()
+    if not o: abort(404)
+    if request.method == "POST":
+        act = request.form.get("action")
+        if act == "refund":
+            amt = request.form.get("amount","").strip()
+            ok, msg = refund_order(oid, float(amt) if amt else None, remove_tickets=bool(request.form.get("remove")),
+                                   reason=request.form.get("reason",""))
+            flash(("Refund done: " if ok else "Refund failed: ") + msg)
+        elif act == "fulfil":
+            if o["status"] in PAID and not o["fulfilled_at"]:
+                fulfil_order(oid, payment_intent=o["payment_intent"]); flash("Tickets issued for this order")
+        elif act == "check" and STRIPE_ON and o["stripe_session"]:
+            try:
+                cs = stripe.checkout.Session.retrieve(o["stripe_session"])
+                if handle_paid_session(cs): flash("Stripe says this was paid, so tickets have been issued")
+                else: flash(f"Stripe status: {cs['status']} / {cs['payment_status']}")
+            except Exception as e: flash(f"Couldn't reach Stripe: {e}")
+        return redirect(url_for("admin_order", oid=oid))
+    tickets = [r["number"] for r in db().execute("SELECT number FROM tickets WHERE order_id=? ORDER BY number", (oid,)).fetchall()]
+    wins = db().execute("SELECT * FROM instant_wins WHERE user_id=? AND comp_id=? AND number IN (SELECT number FROM tickets WHERE order_id=?)",
+                        (o["uid"], o["cid"], oid)).fetchall()
+    return render_template("admin/order.html", o=o, tickets=tickets, wins=wins, stripe_test=STRIPE_SECRET_KEY.startswith("sk_test_"))
+
+@app.route("/admin/comp/<int:cid>", methods=["GET","POST"])
+@admin_required
+def admin_comp(cid):
+    r = db().execute("SELECT * FROM comps WHERE id=?", (cid,)).fetchone()
+    if not r: abort(404)
+    imgs = [x for x in (r["images"] or "").split("|") if x.strip()]
+    if request.method == "POST":
+        f = request.form; act = f.get("action")
+        if act == "edit":
+            draft = r["status"] == "draft"
+            errs = comp_form_errors(f, draft=draft)
+            if errs:
+                for e in errs: flash(e)
+                return redirect(url_for("admin_comp", cid=cid) + "#edit")
+            fl = lambda k: float(f[k]) if f.get(k) else None
+            db().execute("""UPDATE comps SET title=?,category=?,label=?,description=?,specs=?,images=?,retail_value=?,cash_alt=?,
+                            max_per_user=?,question=?,answer=?,wrong1=?,wrong2=?,min_sell_pct=?,admin_note=? WHERE id=?""",
+                (f["title"].strip(),f["category"],f["label"][:8].upper(),f.get("description"),f.get("specs","").replace("\r","").replace("\n","|"),
+                 "|".join(x.strip() for x in f.get("images","").replace("\r","").split("\n") if x.strip()),fl("retail_value"),fl("cash_alt"),
+                 int(f["max_per_user"]),f["question"].strip(),f["answer"].strip(),f["wrong1"].strip(),f["wrong2"].strip(),
+                 int(f.get("min_sell_pct") or 0),f.get("admin_note"),cid))
+            if draft:
+                db().execute("UPDATE comps SET price=?, max_tickets=?, ends_at=? WHERE id=?",
+                             (float(f["price"]), int(f["max_tickets"]), datetime.fromisoformat(f["ends_at"]).isoformat(), cid))
+                if f.get("replace_iw"):
+                    try:
+                        prizes = parse_prizes(f.get("instant_wins", ""))
+                        db().execute("DELETE FROM instant_wins WHERE comp_id=?", (cid,))
+                        if prizes: add_instant_wins(db(), cid, int(f["max_tickets"]), prizes)
+                    except ValueError: flash("Couldn't read the instant win list, so it wasn't changed")
+            db().commit(); flash("Saved")
+        elif act == "upload":
+            room = MAX_PHOTOS - len(imgs)
+            if room <= 0: flash(f"A competition can have up to {MAX_PHOTOS} photos. Remove one first.")
+            else:
+                urls = save_uploads(cid, request.files.getlist("photos")[:room])
+                if urls:
+                    db().execute("UPDATE comps SET images=? WHERE id=?", ("|".join(imgs + urls), cid)); db().commit()
+                    flash(f"{len(urls)} photo{'s' if len(urls) != 1 else ''} added")
+        elif act in ("img_main", "img_remove"):
+            try: i = int(f.get("i", -1))
+            except ValueError: i = -1
+            if 0 <= i < len(imgs):
+                url = imgs.pop(i)
+                if act == "img_main": imgs.insert(0, url)
+                elif url.startswith("/img/"):
+                    db().execute("DELETE FROM images WHERE id=? AND comp_id=?", (int(url.split("/")[-1]), cid))
+                db().execute("UPDATE comps SET images=? WHERE id=?", ("|".join(imgs), cid)); db().commit()
+                flash("Main photo changed" if act == "img_main" else "Photo removed")
+        elif act == "publish":
+            if r["status"] != "draft": flash("Only drafts can be published")
+            elif datetime.fromisoformat(r["ends_at"]) <= utcnow(): flash("The draw date has passed. Edit it before publishing.")
+            else:
+                db().execute("UPDATE comps SET status='live' WHERE id=?", (cid,)); db().commit()
+                flash("Published. It's now live on the site." + ("" if imgs else " Tip: add a photo, as it currently has none."))
+        elif act == "delete_draft":
+            if r["status"] != "draft" or db().execute("SELECT COUNT(*) FROM orders WHERE comp_id=?", (cid,)).fetchone()[0]:
+                flash("Only drafts with no orders can be deleted")
+            else:
+                db().execute("DELETE FROM instant_wins WHERE comp_id=?", (cid,)); db().execute("DELETE FROM images WHERE comp_id=?", (cid,))
+                db().execute("DELETE FROM comps WHERE id=?", (cid,)); db().commit(); flash("Draft deleted")
+                return redirect(url_for("admin"))
+        elif act == "duplicate":
+            db().execute("""INSERT INTO comps(title,category,label,price,max_tickets,max_per_user,ends_at,question,answer,wrong1,wrong2,
+                            retail_value,cash_alt,description,specs,images,featured,min_sell_pct,status)
+                            SELECT title || ' (copy)',category,label,price,max_tickets,max_per_user,?,question,answer,wrong1,wrong2,
+                            retail_value,cash_alt,description,specs,images,0,min_sell_pct,'draft' FROM comps WHERE id=?""",
+                         ((utcnow() + timedelta(days=7)).replace(minute=0, second=0, microsecond=0).isoformat(), cid))
+            new = db().execute("SELECT MAX(id) FROM comps").fetchone()[0]
+            prizes = [(w["prize"], w["total"]) for w in iw_summary(cid)]
+            if prizes: add_instant_wins(db(), new, r["max_tickets"], prizes)
+            db().commit(); flash("Copied as a new draft, closing in 7 days. Change anything you need, then Publish.")
+            return redirect(url_for("admin_comp", cid=new))
+        elif act == "postal":
+            em = f.get("email","").strip().lower()
+            u = db().execute("SELECT * FROM users WHERE email=?", (em,)).fetchone()
+            c0 = decorate(r)
+            mine = db().execute("SELECT COUNT(*) FROM tickets WHERE comp_id=? AND user_id=?", (cid, u["id"])).fetchone()[0] if u else 0
+            if not u: flash(f"No DrawDrop account uses {em}. Postal entrants need a free account so we can give them a ticket number.")
+            elif not f.get("answer_ok"): flash("Postal entries with a wrong or missing answer don't get a ticket. Nothing was added.")
+            elif not c0["open"]: flash("This competition isn't open, so the postal entry can't be added.")
+            elif mine >= r["max_per_user"]: flash(f"{u['email']} already has the maximum {r['max_per_user']} entries.")
+            else:
+                db().execute("INSERT INTO orders(user_id,comp_id,qty,unit_price,total,status,created,note) VALUES(?,?,?,?,?,?,?,?)",
+                             (u["id"], cid, 1, 0, 0, "postal pending", utcnow().isoformat(), f"Postal entry received {f.get('received') or utcnow().date().isoformat()}"))
+                db().commit()
+                oid = db().execute("SELECT MAX(id) FROM orders WHERE user_id=?", (u["id"],)).fetchone()[0]
+                fulfil_order(oid, demo=True, status_override="postal")
+                t = db().execute("SELECT number FROM tickets WHERE order_id=?", (oid,)).fetchone()
+                flash(f"Postal entry added for {u['email']}: ticket #{t['number']}" if t else "The entry couldn't be issued (sold out or at the limit).")
+        elif act == "extend":
+            if r["extended_at"]: flash("This competition has already been extended once.")
+            else:
+                days = max(1, min(7, int(f.get("days", 1))))
+                new_end = (datetime.fromisoformat(r["ends_at"]) + timedelta(days=days)).isoformat()
+                db().execute("UPDATE comps SET ends_at=?, extended_at=?, admin_note=? WHERE id=?",
+                             (new_end, utcnow().isoformat(), f"Extended {days}d: {f.get('reason','')}", cid))
+                db().commit()
+                for u in entrant_users(cid):
+                    send_email(u["email"], f"New closing date for {r['title']}", "notice", name=u["first_name"] or "there",
+                               heading="The draw has been moved", body=f"{r['title']} now closes {dt(new_end)}. Reason: {f.get('reason') or 'not given'}. Your entries still count.",
+                               link=url_for("comp", cid=cid, _external=True))
+                flash(f"Extended by {days} day(s). Entrants have been emailed.")
+        elif act in ("pause", "resume"):
+            db().execute("UPDATE comps SET status=? WHERE id=? AND status IN ('live','paused')", ("paused" if act == "pause" else "live", cid))
+            db().commit(); flash("Competition paused, so nobody can enter" if act == "pause" else "Competition reopened")
+        elif act == "archive":
+            db().execute("UPDATE comps SET status='archived', featured=0 WHERE id=?", (cid,)); db().commit(); flash("Archived")
+        elif act == "feature":
+            if r["status"] != "live": flash("Only live competitions can be featured")
+            else:
+                db().execute("UPDATE comps SET featured=CASE WHEN id=? THEN 1 ELSE 0 END", (cid,)); db().commit(); flash("Now featured on the homepage")
+        elif act == "cancel":
+            if f.get("confirm") != "CANCEL": flash("Type CANCEL to confirm")
+            else:
+                db().execute("UPDATE comps SET status='cancelled', featured=0, admin_note=? WHERE id=?", (f.get("reason"), cid)); db().commit()
+                done, failed = 0, []
+                for o in db().execute("""SELECT id FROM orders WHERE comp_id=? AND (status IN ('paid','paid – part refunded','part refunded','demo','demo – not charged'))""", (cid,)).fetchall():
+                    ok, msg = refund_order(o["id"], None, remove_tickets=True, reason=f"Competition cancelled: {f.get('reason','')}")
+                    done += ok
+                    if not ok: failed.append(f"DD-{o['id']:05d} ({msg})")
+                db().execute("UPDATE instant_wins SET user_id=NULL, won_at=NULL WHERE comp_id=? AND COALESCE(payout_status,'pending')='pending'", (cid,))
+                db().commit()
+                flash(f"Cancelled. {done} orders refunded." + (f" Check these: {', '.join(failed)}" if failed else ""))
+        elif act == "draw":
+            return draw(cid)
+        elif act == "contacted":
+            db().execute("UPDATE comps SET winner_contacted_at=? WHERE id=?", (utcnow().isoformat(), cid)); db().commit(); flash("Marked as contacted")
+        elif act == "publish_winner":
+            if f.get("photo"): db().execute("UPDATE comps SET winner_photo=? WHERE id=?", (f["photo"].strip(), cid))
+            db().execute("UPDATE comps SET winner_published=? WHERE id=?", (1 if f.get("publish") else 0, cid)); db().commit()
+            flash("Winner published on the Winners page" if f.get("publish") else "Winner hidden from the Winners page")
+        elif act == "email_winner":
+            w = db().execute("SELECT * FROM users WHERE id=?", (r["winner_user"],)).fetchone()
+            if w:
+                send_email(w["email"], f"🏆 You've won {r['title']}!", "winner", name=w["first_name"] or "there", comp=dict(r),
+                           ticket=r["winner_ticket"], link=url_for("account", tab="wins", _external=True))
+                flash(f"Winner email sent to {w['email']}" if EMAIL_ON else "Email isn't connected yet, so nothing was sent (see Settings)")
+        return redirect(url_for("admin_comp", cid=cid))
+    c = decorate(r)
+    orders = db().execute("""SELECT o.*, u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.comp_id=? ORDER BY o.created DESC LIMIT 100""", (cid,)).fetchall()
+    iws = db().execute("""SELECT i.*, u.email, u.name FROM instant_wins i LEFT JOIN users u ON u.id=i.user_id WHERE i.comp_id=?
+                          ORDER BY (i.user_id IS NULL), i.won_at DESC, i.prize""", (cid,)).fetchall()
+    winner = db().execute("SELECT * FROM users WHERE id=?", (r["winner_user"],)).fetchone() if r["winner_user"] else None
+    entrants = db().execute("SELECT COUNT(DISTINCT user_id) FROM tickets WHERE comp_id=?", (cid,)).fetchone()[0]
+    iws_sum = iw_summary(cid)
+    return render_template("admin/comp.html", c=c, orders=orders, iws=iws, winner=winner, entrants=entrants,
+                           wname=public_name(winner) if winner else None, iws_sum=iws_sum, max_photos=MAX_PHOTOS,
+                           iw_text="\n".join(f"{w['prize']} x {w['total']}" for w in iws_sum),
+                           sample_photos=any(x.startswith("/static/prizes/") for x in c["image_list"]))
+
+@app.route("/admin/instant-win/<int:iid>", methods=["POST"])
+@admin_required
+def admin_iw(iid):
+    st = request.form.get("status")
+    if st in ("pending", "paid", "delivered", "credited"):
+        db().execute("UPDATE instant_wins SET payout_status=? WHERE id=?", (st, iid)); db().commit()
+    return redirect(request.referrer or url_for("admin"))
+
+@app.route("/admin/customers")
+@admin_required
+def admin_customers():
+    q = request.args.get("q","").strip().lower()
+    sql = """SELECT u.*, (SELECT COUNT(*) FROM tickets t WHERE t.user_id=u.id) tix,
+             (SELECT COALESCE(SUM(total-COALESCE(refunded,0)),0) FROM orders o WHERE o.user_id=u.id AND o.status IN ('paid','paid – part refunded','part refunded')) spent
+             FROM users u"""
+    args = []
+    if q:
+        sql += " WHERE LOWER(u.email) LIKE ? OR LOWER(u.name) LIKE ? OR LOWER(COALESCE(u.county,'')) LIKE ?"; args = ["%"+q+"%"]*3
+    rows = db().execute(sql + " ORDER BY u.id DESC LIMIT 200", args).fetchall()
+    return render_template("admin/customers.html", rows=rows, q=q)
+
+@app.route("/admin/customers/<int:uid>", methods=["GET","POST"])
+@admin_required
+def admin_customer(uid):
+    u = db().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    if not u: abort(404)
+    if request.method == "POST":
+        act = request.form.get("action")
+        if act == "verify": db().execute("UPDATE users SET email_verified=1 WHERE id=?", (uid,)); flash("Email marked as verified")
+        elif act == "reset":
+            tok = secrets.token_urlsafe(24)
+            db().execute("UPDATE users SET reset_token=?, reset_expires=? WHERE id=?", (tok, (utcnow()+timedelta(hours=1)).isoformat(), uid))
+            db().commit()
+            link = url_for("reset", token=tok, _external=True)
+            send_email(u["email"], "Reset your DrawDrop password", "reset", link=link, name=u["first_name"] or "there")
+            flash("Password reset email sent" if EMAIL_ON else f"Email not connected. Reset link: {link}")
+        elif act == "limit":
+            v = request.form.get("monthly_limit","").strip()
+            db().execute("UPDATE users SET monthly_limit=? WHERE id=?", (float(v) if v else None, uid)); flash("Spend limit updated")
+        elif act == "exclude":
+            days = int(request.form.get("days", 0))
+            until = (utcnow()+timedelta(days=days)).isoformat() if days else None
+            db().execute("UPDATE users SET excluded_until=? WHERE id=?", (until, uid))
+            flash(f"Account paused until {until[:10]}" if until else "Pause removed")
+        db().commit(); return redirect(url_for("admin_customer", uid=uid))
+    orders = db().execute("SELECT o.*, c.title FROM orders o JOIN comps c ON c.id=o.comp_id WHERE o.user_id=? ORDER BY o.created DESC", (uid,)).fetchall()
+    tickets = db().execute("""SELECT c.id, c.title, c.status, COUNT(t.id) n FROM tickets t JOIN comps c ON c.id=t.comp_id
+                              WHERE t.user_id=? GROUP BY c.id, c.title, c.status ORDER BY c.id DESC""", (uid,)).fetchall()
+    iws = db().execute("SELECT i.*, c.title FROM instant_wins i JOIN comps c ON c.id=i.comp_id WHERE i.user_id=? ORDER BY i.won_at DESC", (uid,)).fetchall()
+    wins = db().execute("SELECT * FROM comps WHERE winner_user=?", (uid,)).fetchall()
+    emails = db().execute("SELECT * FROM email_log WHERE to_addr=? ORDER BY id DESC LIMIT 20", (u["email"],)).fetchall()
+    return render_template("admin/customer.html", u=u, orders=orders, tickets=tickets, iws=iws, wins=wins, emails=emails,
+                           spent=month_spend(uid))
+
+@app.route("/admin/settings", methods=["GET","POST"])
+@admin_required
+def admin_settings():
+    if request.method == "POST":
+        f = request.form
+        if f.get("action") == "biz":
+            for k, _, _ in BIZ_FIELDS: set_setting(k, f.get(k, "").strip())
+            set_setting("terms_reviewed", "1" if f.get("terms_reviewed") else "")
+            db().commit(); flash("Business details saved. They now appear on the legal pages and in the footer.")
+        else:
+            to = f.get("to") or current_user()["email"]
+            send_email(to, "DrawDrop test email", "notice", name=current_user()["first_name"] or "there", heading="Email is working",
+                       body="If you can read this, DrawDrop can send emails.", link=url_for("home", _external=True))
+            flash(f"Test email queued to {to}. It appears in the log below within a few seconds." if EMAIL_ON else "RESEND_API_KEY isn't set, so nothing was sent.")
+        return redirect(url_for("admin_settings"))
+    biz = get_biz()
+    ph = ",".join("?" * len(SAMPLE_TITLES))
+    samples = db().execute(f"SELECT COUNT(*) FROM comps WHERE id<=? AND title IN ({ph}) AND status IN ('live','paused')",
+                           (len(SEED), *SAMPLE_TITLES)).fetchone()[0]
+    ai = db().execute("SELECT COUNT(*) FROM comps WHERE status='live' AND images LIKE ?", ("%/static/prizes/%",)).fetchone()[0]
+    checks = [
+        ("Business details filled in", all(biz.get(k) for k in ("company_name", "address", "contact_email", "postal_address")), "Fill in the form below"),
+        ("Licence or authorisation recorded", bool(biz.get("licence")), "Get Irish legal advice on whether DrawDrop needs a licence under the Gambling Regulation Act 2024"),
+        ("Legal pages reviewed by a solicitor", biz.get("terms_reviewed") == "1", "Have a solicitor review Terms, Privacy and Free entry, then tick the box below"),
+        ("Stripe connected", STRIPE_ON, "Add STRIPE_SECRET_KEY in Render"),
+        ("Stripe webhook signing secret set", bool(STRIPE_WEBHOOK_SECRET), "Add STRIPE_WEBHOOK_SECRET in Render"),
+        ("Stripe in live mode", STRIPE_SECRET_KEY.startswith("sk_live_"), "Only once the legal side is settled and Stripe has approved the business"),
+        ("Email connected", EMAIL_ON, "Add RESEND_API_KEY in Render"),
+        ("Sending from your own domain", EMAIL_ON and "resend.dev" not in EMAIL_FROM, "Verify a domain in Resend and set EMAIL_FROM"),
+        ("Sample competitions hidden", samples == 0, "Use 'Hide sample competitions' on the Dashboard"),
+        ("No live competitions using AI sample photos", ai == 0, "Upload real photos of the actual prizes"),
+    ]
+    emails = db().execute("SELECT * FROM email_log ORDER BY id DESC LIMIT 50").fetchall()
+    return render_template("admin/settings.html", emails=emails, email_on=EMAIL_ON, email_from=EMAIL_FROM,
+                           stripe_on=STRIPE_ON, stripe_test=STRIPE_SECRET_KEY.startswith("sk_test_"),
+                           webhook=bool(STRIPE_WEBHOOK_SECRET), site_url=SITE_URL or request.url_root,
+                           fields=BIZ_FIELDS, b=biz, checks=checks)
 
 @app.route("/admin/feature/<int:cid>", methods=["POST"])
 @admin_required
@@ -740,18 +1282,24 @@ def feature(cid):
 @admin_required
 def draw(cid):
     c = db().execute("SELECT * FROM comps WHERE id=?", (cid,)).fetchone()
-    if not c or c["status"] == "drawn": abort(400)
+    if not c or c["status"] not in ("live", "paused"): flash("This competition can't be drawn"); return redirect(url_for("admin_comp", cid=cid))
     tix = db().execute("SELECT number,user_id FROM tickets WHERE comp_id=? ORDER BY number", (cid,)).fetchall()
-    if not tix: flash("No tickets sold, so there's nothing to draw"); return redirect(url_for("admin"))
+    if not tix: flash("No tickets sold, so there's nothing to draw"); return redirect(url_for("admin_comp", cid=cid))
     seed = secrets.token_hex(16)
     win_no = random.Random(seed).choice([t["number"] for t in tix])   # anyone can re-run this from the seed
     win = next(t for t in tix if t["number"] == win_no)
-    db().execute("UPDATE comps SET status='drawn',winner_ticket=?,winner_user=?,drawn_at=?,seed=? WHERE id=?",
+    db().execute("UPDATE comps SET status='drawn',winner_ticket=?,winner_user=?,drawn_at=?,seed=?,winner_published=0,featured=0 WHERE id=?",
                  (win_no, win["user_id"], utcnow().isoformat(), seed, cid))
     db().commit()
     w = db().execute("SELECT * FROM users WHERE id=?", (win["user_id"],)).fetchone()
-    flash(f"Winner of {c['title']}: ticket #{win_no} ({w['name']}, {w['email']}). Contact them before publishing.")
-    return redirect(url_for("admin"))
+    # tell every other entrant the result
+    for u in entrant_users(cid):
+        if u["id"] != win["user_id"]:
+            send_email(u["email"], f"The {c['title']} draw result", "notice", name=u["first_name"] or "there",
+                       heading=f"Winning ticket: #{win_no}", body=f"The {c['title']} draw has taken place and the winning ticket was #{win_no}. It wasn't one of yours this time, but your entries were in the draw. You can check the result yourself on the Live draw centre.",
+                       link=url_for("verify_draw", cid=cid, _external=True))
+    flash(f"Winner: ticket #{win_no} ({w['name']}, {w['email']}). Contact them, then send the winner email and publish.")
+    return redirect(url_for("admin_comp", cid=cid))
 
 init_db()
 if __name__ == "__main__":

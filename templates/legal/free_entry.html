@@ -1,0 +1,15 @@
+{% extends "legal/_layout.html" %}{% from "_macros.html" import ph %}{% block doc %}
+<p>You can enter any DrawDrop competition for free by post. A postal entry has exactly the same chance of winning as a paid one.</p>
+<h2>How to enter by post</h2>
+<ol><li>Create a free DrawDrop account, so we can give you your ticket number.</li>
+<li>Write the following on a postcard or letter:
+<ul><li>your full name and phone number</li><li>the email address of your DrawDrop account</li><li>the name of the competition</li><li>your answer to its question</li></ul></li>
+<li>Post it, with the correct postage, to:<br><b>{{ ph(biz.postal_address, 'Postal entry address') }}</b></li></ol>
+<h2>The rules</h2>
+<ul><li>One entry per envelope. Bulk or mechanically produced entries aren't accepted.</li>
+<li>It must arrive before the competition closes. Entries received after closing aren't included and can't be carried over.</li>
+<li>A wrong or missing answer means no entry.</li>
+<li>Postal entries count towards the per-person limit for that competition.</li>
+<li>If the competition sells out before your entry is processed, it can't be added.</li>
+<li>We'll add your ticket to your account and email you its number.</li></ul>
+<p>All other <a href="/terms">competition terms</a> apply to postal entries.</p>{% endblock %}

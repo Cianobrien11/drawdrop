@@ -18,6 +18,14 @@ services:
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: DrawDrop <onboarding@resend.dev>
+      - key: SITE_URL
+        value: https://drawdrop-mgcy.onrender.com
+      - key: DEMO_EMAIL
+        value: "0"
       - key: DATABASE_URL
         fromDatabase:
           name: drawdrop-db

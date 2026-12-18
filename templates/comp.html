@@ -1,4 +1,5 @@
 {% extends "base.html" %}{% block title %}{{ c.title }} · DrawDrop{% endblock %}{% block bodyclass %}{{ 'has-mbar' if c.open }}{% endblock %}{% block body %}
+{% if c.status=='draft' %}<div class="wrap"><div class="flash" style="background:var(--pink);color:#fff">Draft preview: only admins can see this page. <a href="/admin/comp/{{ c.id }}" style="color:#fff">Back to admin</a></div></div>{% endif %}
 <div class="wrap"><div class="cp-grid">
 <div>
   <div class="gallery">
@@ -45,7 +46,8 @@
     <details><summary>What if the draw is postponed or cancelled?</summary><p>We only extend a closing date once, by up to 7 days, and we email every entrant. If a competition is cancelled, every entry is refunded in full to the original payment method within 5 working days.</p></details>
     <details><summary>How will I be contacted if I win?</summary><p>By phone and email within 24 hours of the draw. We never ask for card details or a fee to claim a prize. Wins also show in My wins in your account.</p></details>
     <details><summary>Is there a cash alternative?</summary><p>{% if c.cash_alt %}Yes: {{ c.cash_alt|money }}, paid by bank transfer.{% else %}This is a cash prize, so it's paid by bank transfer.{% endif %}</p></details>
-    <details><summary>Can I enter for free?</summary><p>Yes. Send a postal entry with your name, email, the competition name and your answer. Postal entries have the same chance of winning. Full details are in the terms.</p></details>
+    <details><summary>Can I enter for free?</summary><p>Yes, by post, with exactly the same chance of winning. See <a href="/free-entry">Free postal entry</a>.</p></details>
+    <p class="fine" style="margin-top:12px">Full rules: <a href="/terms">Competition terms</a> · <a href="/faq">FAQs</a> · <a href="/responsible-play">Responsible play</a></p>
   </div>
 </div>
 
@@ -89,6 +91,7 @@
     <div class="tot"><span>Total</span><span id="sT"></span></div>
   </div>
   <button class="btn block" style="margin-top:14px">{{ 'Continue to payment' if user else 'Log in to enter' }}</button>
+  <p class="fine">By entering you agree to the <a href="/terms">competition terms</a>. 18+ only. <a href="/free-entry">Free postal entry</a> available.</p>
   <p class="fine">{% if stripe_on %}🔒 You'll pay securely with Stripe. Your ticket numbers are given out once payment is confirmed. If the draw sells out while you're paying, unused entries are refunded automatically.{% else %}Demo: no card is charged. Your entries and ticket numbers are added straight to your account.{% endif %}{% if c.iw_total %} You'll spin to reveal any instant wins.{% endif %}</p>
   {% endif %}
 </form>

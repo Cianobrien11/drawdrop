@@ -15,3 +15,4 @@
     </div>
     <div class="c-btn">{{ 'View competition' if c.open else c.when }}</div>
   </div></a>{% endmacro %}
+{% macro ph(v, label) %}{% if v %}{{ v }}{% else %}<mark class="ph">[{{ label }}]</mark>{% endif %}{% endmacro %}

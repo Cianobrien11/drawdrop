@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}Admin · DrawDrop{% endblock %}{% block body %}
+<div class="wrap adm">
+<div class="adm-nav">{% set p = request.path %}
+ <a href="/admin" class="{{ 'on' if p=='/admin' }}">Dashboard</a><a href="/admin/orders" class="{{ 'on' if p.startswith('/admin/orders') }}">Orders &amp; refunds</a>
+ <a href="/admin/customers" class="{{ 'on' if p.startswith('/admin/customers') }}">Customers</a><a href="/admin#comps" class="{{ 'on' if p.startswith('/admin/comp') }}">Competitions</a>
+ <a href="/admin/settings" class="{{ 'on' if p.startswith('/admin/settings') }}">Email &amp; settings</a></div>
+{% block admin %}{% endblock %}</div>
+<script>
+var QBANK=[["How many days are in a leap year?","366","365","364"],["What is the capital of Ireland?","Dublin","Cork","Galway"],
+["How many sides does a hexagon have?","6","5","8"],["What colour do you get by mixing blue and yellow?","Green","Purple","Orange"],
+["How many minutes are in an hour?","60","100","30"],["Which month comes after March?","April","May","February"],
+["How many legs does a spider have?","8","6","10"],["What is 7 + 5?","12","11","13"],["Which planet is known as the Red Planet?","Mars","Venus","Jupiter"],
+["How many counties are in the Republic of Ireland?","26","32","24"],["What is the largest ocean on Earth?","Pacific","Atlantic","Indian"],
+["How many hours are in a day?","24","12","48"],["What is frozen water called?","Ice","Steam","Fog"],["How many wheels does a tricycle have?","3","2","4"]];
+var qi=Math.floor(Math.random()*QBANK.length);
+function suggestQ(btn){var f=btn.closest('form'),q=QBANK[qi++%QBANK.length];
+ f.querySelector('[name=question]').value=q[0];f.querySelector('[name=answer]').value=q[1];f.querySelector('[name=wrong1]').value=q[2];f.querySelector('[name=wrong2]').value=q[3]}
+</script>{% endblock %}
